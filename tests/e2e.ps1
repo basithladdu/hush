@@ -2,7 +2,7 @@
 param([string]$Part = 'all', [string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
+Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
 [void][U]::SetProcessDPIAware()
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -150,6 +150,8 @@ if ($Part -ne 'checks') {
 # The test machine has animations switched off, which hush respects: see that first, then switch them on.
 $long = 'demo --reason "Run the billing tests against the sandbox" --character'
 (New-Object -ComObject Shell.Application).MinimizeAll()
+# GitHub's machines greet you with a paging file notice. Close it, so it isn't in the pictures.
+[void][U]::PostMessage([U]::FindWindow([NullString]::Value, 'System Properties'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 $p = Start-Hush "$long raccoon"; Open $p 'OPENAI_API_KEY'; Shot 'still'; Press '{ESC}'; End $p
 [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
 foreach ($who in 'raccoon', 'dog') {
