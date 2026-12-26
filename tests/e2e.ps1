@@ -2,7 +2,7 @@
 param([string]$Part = 'all', [string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
+Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
 [void][U]::SetProcessDPIAware()
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -147,14 +147,20 @@ Press '{ESC}'; End $p
 
 }
 if ($Part -ne 'checks') {
+# The test machine has animations switched off, which hush respects: see that first, then switch them on.
 $long = 'demo --reason "Run the billing tests against the sandbox" --character'
+(New-Object -ComObject Shell.Application).MinimizeAll()
+$p = Start-Hush "$long raccoon"; Open $p 'OPENAI_API_KEY'; Shot 'still'; Press '{ESC}'; End $p
+[void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
 foreach ($who in 'raccoon', 'dog') {
     Theme 1
-    $p = Start-Hush "$long $who"; Film "$who-in" 2.5
-    Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-light"; Press 'sk-abc123'; Start-Sleep -Milliseconds 250; Shot "$who-covers"
-    Press '{ENTER}'; Press 'sk_test_9{ENTER}'; Film "$who-out" 1.5; End $p
+    $p = Start-Hush "$long $who"; Film "$who-1in" 2.6
+    Open $p 'OPENAI_API_KEY'; Shot "$who-light"
+    foreach ($c in 's', 'k', '-', 'a', 'b', 'c', '1', '2') { [Windows.Forms.SendKeys]::SendWait($c); Film "$who-2type$c" 0.1 }
+    Shot "$who-covers"; Film "$who-3wait" 1.6
+    Press '{ENTER}'; Press 'sk_test_9'; Film "$who-4second" 0.4; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Film "$who-5out" 1.7; End $p
     Theme 0
-    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; Press '{ESC}'; Film "$who-no" 1.1; End $p
+    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Film "$who-no" 1.2; End $p
     Theme 1
 }
 $p = Start-Hush "$long none"; Open $p 'OPENAI_API_KEY'; Shot 'none'; Press '{ESC}'; End $p

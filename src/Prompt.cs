@@ -184,7 +184,7 @@ namespace Hush
             double gone = leftAt < 0 ? 0 : now - leftAt;
             if (leftAt >= 0) ScheduleExit(gone);
             // The rope hangs beside the character on the way down, then is pulled up out of the way.
-            ropeEnd.Target = leftAt < 0 && height.Now > -30 ? -40 : noteTop + 60;
+            ropeEnd.Target = leftAt < 0 && (height.Now > -30 || !SystemParameters.ClientAreaAnimation) ? -40 : noteTop + 60;
 
             if (SystemParameters.ClientAreaAnimation) for (int i = 0; i < 8; i++) foreach (var spring in springs) spring.Step(passed / 8);
             else foreach (var spring in springs) spring.Snap();
