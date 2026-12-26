@@ -1,0 +1,19 @@
+name: Windows
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build hush.csproj -c Release -o out
+      - run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/e2e.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hush
+          path: |
+            out/hush.exe
+            shots

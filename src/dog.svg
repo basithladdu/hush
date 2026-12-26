@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -20 420 400" data-sleeve="#C98A3C" data-cover="-88">
+  <!-- The card's top edge rests at y=190. Hush moves the groups by id; see Character.cs. -->
+  <g id="back">
+    <g id="tail">
+      <path d="M 190 312 C 240 304 246 236 240 190 C 236 160 246 138 262 122" stroke="#DD9F4C" stroke-width="28" stroke-linecap="round"/>
+      <path d="M 226 176 C 222 144 242 112 276 98 C 274 118 284 130 270 146 C 256 158 256 172 254 190 Z" fill="#F0C27E"/>
+    </g>
+    <g id="bag">
+      <path d="M 4 166 C 4 156 12 150 22 150 L 78 150 C 88 150 96 156 96 166 L 96 246 C 96 256 88 262 78 262 L 22 262 C 12 262 4 256 4 246 Z" fill="#2F5FA8"/>
+      <path d="M 4 166 C 4 156 12 150 22 150 L 78 150 C 88 150 96 156 96 166 L 96 186 L 50 206 L 4 186 Z" fill="#3D74C6"/>
+      <path d="M 26 152 C 26 122 72 122 74 152" stroke="#244A85" stroke-width="8" stroke-linecap="round"/>
+      <path d="M 24 170 A 9 9 0 1 1 24 170.1 Z M 42 170 L 66 170 M 58 171 L 58 179 M 65 171 L 65 178" stroke="#F4EFE4" stroke-width="4.500" stroke-linecap="round"/>
+    </g>
+    <g id="body">
+      <path d="M 104 312 L 104 346 M 176 312 L 176 346" stroke="#DD9F4C" stroke-width="32" stroke-linecap="round"/>
+      <path d="M 82 356 C 82 338 124 338 126 356 Z M 154 356 C 156 338 198 338 198 356 Z" fill="#F0C27E"/>
+      <path d="M 100 158 C 76 190 72 262 82 318 C 110 334 170 334 198 318 C 208 262 204 190 180 158 Z" fill="#DD9F4C"/>
+      <path d="M 112 176 C 102 222 106 280 140 304 C 174 280 178 222 168 176 Z" fill="#F7DDB0"/>
+      <path d="M 92 172 C 122 188 158 188 188 172" stroke="#D1483B" stroke-width="14" stroke-linecap="round"/>
+      <path d="M 127 194 A 13 13 0 1 1 153 194 A 13 13 0 1 1 127 194 Z" fill="#F2C230"/>
+    </g>
+    <g id="head">
+      <path d="M 140 26 C 184 26 210 54 212 94 C 214 138 186 174 140 174 C 94 174 66 138 68 94 C 70 54 96 26 140 26 Z" fill="#DD9F4C"/>
+      <path d="M 140 30 C 152 30 154 62 158 88 C 176 98 188 116 184 138 C 178 162 160 174 140 174 C 120 174 102 162 96 138 C 92 116 104 98 122 88 C 126 62 128 30 140 30 Z" fill="#F7DDB0"/>
+      <g id="earL">
+        <path d="M 96 38 C 70 30 50 48 44 82 C 38 112 44 138 58 142 C 74 144 80 118 84 92 C 88 70 98 58 96 38 Z" fill="#B0702A"/>
+      </g>
+      <g id="earR">
+        <path d="M 184 38 C 210 30 230 48 236 82 C 242 112 236 138 222 142 C 206 144 200 118 196 92 C 192 70 182 58 184 38 Z" fill="#B0702A"/>
+      </g>
+      <path d="M 96 78 C 100 71 108 70 114 74 M 166 74 C 172 70 180 71 184 78" stroke="#B0702A" stroke-width="5" stroke-linecap="round"/>
+      <g id="eyes">
+        <path d="M 93 100 A 12 12 0 1 1 117 100 A 12 12 0 1 1 93 100 Z M 163 100 A 12 12 0 1 1 187 100 A 12 12 0 1 1 163 100 Z" fill="#FFFFFF"/>
+        <g id="pupils">
+          <path d="M 96 100 A 9 9 0 1 1 114 100 A 9 9 0 1 1 96 100 Z M 166 100 A 9 9 0 1 1 184 100 A 9 9 0 1 1 166 100 Z" fill="#2A1B10"/>
+          <path d="M 105 96 A 3 3 0 1 1 111 96 A 3 3 0 1 1 105 96 Z M 175 96 A 3 3 0 1 1 181 96 A 3 3 0 1 1 175 96 Z" fill="#FFFFFF"/>
+        </g>
+      </g>
+      <path d="M 128 144 L 152 144 L 152 158 C 152 174 128 174 128 158 Z" fill="#E8788A"/>
+      <path d="M 122 116 C 122 106 158 106 158 116 C 158 127 146 133 140 133 C 134 133 122 127 122 116 Z" fill="#2A1B10"/>
+      <path d="M 140 133 L 140 142 M 116 140 C 122 150 136 150 140 142 C 144 150 158 150 164 140" stroke="#2A1B10" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g id="front">
+    <g id="pawL">
+      <path d="M 64 184 C 64 166 106 166 106 184 L 106 192 C 106 200 94 201 92 195 C 91 201 79 201 78 195 C 76 201 64 200 64 192 Z" fill="#F0C27E"/>
+      <path d="M 78 185 L 78 194 M 92 185 L 92 194" stroke="#B0702A" stroke-width="2.500" stroke-linecap="round"/>
+    </g>
+    <g id="pawR">
+      <path d="M 174 184 C 174 166 216 166 216 184 L 216 192 C 216 200 204 201 202 195 C 201 201 189 201 188 195 C 186 201 174 200 174 192 Z" fill="#F0C27E"/>
+      <path d="M 188 185 L 188 194 M 202 185 L 202 194" stroke="#B0702A" stroke-width="2.500" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
