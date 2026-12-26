@@ -93,8 +93,7 @@ namespace Hush
             });
 
             var bottom = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-            give = new Button { Content = "Hand it over  \u21B5", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(14, 7, 14, 8), Cursor = Cursors.Hand, Template = Flat(3) };
-            AutomationProperties.SetName(give, "Hand it over");
+            give = new Button { Content = "Hand it over", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(14, 7, 14, 8), Cursor = Cursors.Hand, Template = Flat(3) };
             give.Click += (s, e) => Submit();
             DockPanel.SetDock(give, Dock.Right);
             bottom.Children.Add(give);

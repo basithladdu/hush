@@ -32,6 +32,7 @@ namespace Hush
         readonly Rectangle shadow = new Rectangle { Fill = Brushes.Black, Opacity = 0.32, RadiusX = 4, RadiusY = 4, Effect = new BlurEffect { Radius = 16 } };
         readonly Line rope = new Line { Stroke = new SolidColorBrush(Color.FromRgb(0xB8, 0x9B, 0x6E)), StrokeThickness = 6, StrokeDashArray = new DoubleCollection { 1.6, 0.25 } };
         readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly DispatcherTimer ticker = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(10) };
         IntPtr shade;
         double noteTop, noteHeight;
 
@@ -55,6 +56,7 @@ namespace Hush
         {
             this.request = request;
             Title = "Hush";
+            ticker.Tick += Frame;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = null;
@@ -160,14 +162,15 @@ namespace Hush
             if (values != null) Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Provided(values, note.Remember)));
         }
 
-        // Motion. The loop runs only while something moves, so a waiting note uses no processor time.
+        // Motion. The timer runs only while something moves, so a waiting note uses no processor time.
+        // A timer of our own, because CompositionTarget.Rendering hardly fires on screens without a vertical sync.
 
         void Wake()
         {
             if (moving) return;
             moving = true;
             last = Now;
-            CompositionTarget.Rendering += Frame;
+            ticker.Start();
         }
 
         void Frame(object sender, EventArgs e)
@@ -199,7 +202,7 @@ namespace Hush
             else if (leftAt < 0 && !hiding && now > blinkAt + 0.3 && springs.All(s => s.Still)) Stop();
         }
 
-        void Stop() { moving = false; CompositionTarget.Rendering -= Frame; }
+        void Stop() { moving = false; ticker.Stop(); }
 
         double ExitSeconds { get { return character == null ? 0.3 : Outcome == Outcome.Provided ? 1.25 : 0.95; } }
 

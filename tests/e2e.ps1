@@ -71,7 +71,7 @@ function Theme($light) {
 
 if ($Part -ne 'pictures') {
 Set-Content "$work\show.ps1" '[Console]::Out.Write("len=" + $env:HUSH_A.Length + " b=" + $env:HUSH_B); exit 7'
-Set-Content "$work\echo.cmd" "@echo off`r`n:next`r`nif `"%~1`"==`"`" exit /b 3`r`necho [%~1]`r`nshift`r`ngoto next"
+Set-Content "$work\echo.cmd" "@echo off`r`n:next`r`nif `"%~1`"==`"`" exit /b 3`r`necho [%1]`r`nshift`r`ngoto next"
 
 # run: two keys, Enter moves on and then submits, the exit status is the command's own
 $p = Start-Hush 'run HUSH_A "HUSH_B:test mode" --reason "Run the billing tests" -- powershell -NoProfile -File show.ps1'
@@ -83,7 +83,7 @@ Check 'run never prints the value' (-not ($p.Out.Result + $p.Err.Result).Contain
 # batch files, and arguments cmd.exe would otherwise expand or run
 $p = Start-Hush 'run HUSH_A -- .\echo "a b" "%USERNAME%" "x&echo hacked" "c:\dir\\"'
 Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p
-$want = "[a b]`r`n[%USERNAME%]`r`n[x&echo hacked]`r`n[c:\dir\\]"
+$want = '["a b"]', '["%USERNAME%"]', '["x&echo hacked"]', '["c:\dir\\"]' -join "`r`n"
 Check 'a .cmd file starts and gets its arguments untouched' ($p.Out.Result.Trim() -eq $want -and $p.ExitCode -eq 3) "$($p.ExitCode) $($p.Out.Result)"
 
 $p = Start-Hush 'run HUSH_A -- npm --version'
