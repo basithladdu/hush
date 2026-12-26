@@ -1,8 +1,8 @@
 # Drives the real hush.exe on a Windows desktop: types into it, clicks it, and checks what comes out.
-param([string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
+param([string]$Part = 'all', [string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
+Add-Press 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}'
 [void][U]::SetProcessDPIAware()
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -50,7 +50,7 @@ function Open($p, $field) {
     $e.SetFocus()
     Start-Sleep -Milliseconds 100
 }
-function Type($keys) { [Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 80 }
+function Press($keys) { [Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 80 }
 function Click($p, $name) { (Wait-Find $p $name 'Button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 150 }
 function End($p, $seconds = 15) { if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw 'hush did not end' }; $p.WaitForExit() }
 function Shot($name) {
@@ -69,33 +69,34 @@ function Theme($light) {
     Set-ItemProperty $k AppsUseLightTheme $light -Type DWord
 }
 
+if ($Part -ne 'pictures') {
 Set-Content "$work\show.ps1" '[Console]::Out.Write("len=" + $env:HUSH_A.Length + " b=" + $env:HUSH_B); exit 7'
 Set-Content "$work\echo.cmd" "@echo off`r`n:next`r`nif `"%~1`"==`"`" exit /b 3`r`necho [%~1]`r`nshift`r`ngoto next"
 
 # run: two keys, Enter moves on and then submits, the exit status is the command's own
 $p = Start-Hush 'run HUSH_A "HUSH_B:test mode" --reason "Run the billing tests" -- powershell -NoProfile -File show.ps1'
-Open $p 'HUSH_A'; Type 'sk-secret-123'; Shot 'typing'; Type '{ENTER}'; Type 'two'; Type '{ENTER}'; End $p
+Open $p 'HUSH_A'; Press 'sk-secret-123'; Shot 'typing'; Press '{ENTER}'; Press 'two'; Press '{ENTER}'; End $p
 Check 'run gives the command the values' ($p.Out.Result -eq 'len=13 b=two') $p.Out.Result
 Check 'run returns the exit status of the command' ($p.ExitCode -eq 7) $p.ExitCode
 Check 'run never prints the value' (-not ($p.Out.Result + $p.Err.Result).Contains('sk-secret')) $p.Err.Result
 
 # batch files, and arguments cmd.exe would otherwise expand or run
 $p = Start-Hush 'run HUSH_A -- .\echo "a b" "%USERNAME%" "x&echo hacked" "c:\dir\\"'
-Open $p 'HUSH_A'; Type 'x{ENTER}'; End $p
+Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p
 $want = "[a b]`r`n[%USERNAME%]`r`n[x&echo hacked]`r`n[c:\dir\\]"
 Check 'a .cmd file starts and gets its arguments untouched' ($p.Out.Result.Trim() -eq $want -and $p.ExitCode -eq 3) "$($p.ExitCode) $($p.Out.Result)"
 
 $p = Start-Hush 'run HUSH_A -- npm --version'
-Open $p 'HUSH_A'; Type 'x{ENTER}'; End $p 60
+Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p 60
 Check 'npm runs' ($p.ExitCode -eq 0 -and $p.Out.Result -match '^\d+\.') "$($p.ExitCode) $($p.Out.Result) $($p.Err.Result)"
 
 $p = Start-Hush 'run HUSH_A -- no-such-program'
-Open $p 'HUSH_A'; Type 'x{ENTER}'; End $p
+Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p
 Check 'a missing command ends with 127' ($p.ExitCode -eq 127) "$($p.ExitCode) $($p.Err.Result)"
 
 # cancel, close, time out, bad usage
 $p = Start-Hush 'run HUSH_A -- cmd /c echo ran'
-Open $p 'HUSH_A'; Type 'x'; Type '{ESC}'; End $p
+Open $p 'HUSH_A'; Press 'x'; Press '{ESC}'; End $p
 Check 'Esc cancels and the command never runs' ($p.ExitCode -eq 1 -and $p.Out.Result -eq '' -and $p.Err.Result -match 'canceled') "$($p.ExitCode) $($p.Out.Result)"
 $p = Start-Hush 'get HUSH_A'
 Open $p 'HUSH_A'; Click $p 'Cancel'; End $p
@@ -110,7 +111,7 @@ foreach ($bad in 'run HUSH_A', 'get', 'get 1BAD', 'get A a', 'get A --nope', 'zz
 # write: keeps other lines, replaces the key, only this user can read it
 [IO.File]::WriteAllText("$work\.env", "# mine`r`nHUSH_A=old`r`nKEEP=1")
 $p = Start-Hush 'write .env HUSH_A HUSH_B'
-Open $p 'HUSH_A'; Type 'a"b$c{ENTER}'; Type 'new{ENTER}'; End $p
+Open $p 'HUSH_A'; Press 'a"b$c{ENTER}'; Press 'new{ENTER}'; End $p
 $got = [IO.File]::ReadAllText("$work\.env")
 Check 'write merges into the .env file' ($got -eq "# mine`r`nHUSH_A=`"a\`"b\`$c`"`r`nKEEP=1`r`nHUSH_B=`"new`"`r`n") $got
 $rules = (Get-Acl "$work\.env").Access | ForEach-Object { $_.IdentityReference.Value }
@@ -120,19 +121,19 @@ Check 'no temporary file is left' (@(Get-ChildItem $work -Filter '*.hush-*' -For
 # paste a key file with several lines, look at it, remember it, use it again
 [Windows.Forms.Clipboard]::SetText("-----BEGIN-----`r`nabc`r`n-----END-----`r`n")
 $p = Start-Hush 'get HUSH_PEM --format json'
-Open $p 'HUSH_PEM'; Type '^v'; Click $p 'Show'; Start-Sleep -Milliseconds 600; Shot 'revealed'
+Open $p 'HUSH_PEM'; Press '^v'; Click $p 'Show'; Start-Sleep -Milliseconds 600; Shot 'revealed'
 (Wait-Find $p 'Remember on this PC' 'CheckBox').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
 Click $p 'Hand it over'; End $p
 $pem = "-----BEGIN-----`nabc`n-----END-----"
 Check 'a pasted key file keeps every line' (($p.Out.Result | ConvertFrom-Json).HUSH_PEM -eq $pem) $p.Out.Result
 $p = Start-Hush 'get HUSH_PEM --format json --character dog'
-Open $p 'HUSH_PEM'; Click $p 'Use the remembered value'; Shot 'remembered-dog'; Type '{ENTER}'; End $p
+Open $p 'HUSH_PEM'; Click $p 'Use the remembered value'; Shot 'remembered-dog'; Press '{ENTER}'; End $p
 Check 'a remembered value comes back' (($p.Out.Result | ConvertFrom-Json).HUSH_PEM -eq $pem) $p.Out.Result
 cmdkey /delete:hush:HUSH_PEM | Out-Null
 
 # stopping hush stops the command
 $p = Start-Hush 'run HUSH_A -- ping -n 60 127.0.0.1'
-Open $p 'HUSH_A'; Type 'x{ENTER}'; Start-Sleep 3
+Open $p 'HUSH_A'; Press 'x{ENTER}'; Start-Sleep 3
 $before = @(Get-Process ping -ErrorAction SilentlyContinue).Count; $p.Kill(); Start-Sleep 1
 Check 'stopping hush stops the command' ($before -eq 1 -and @(Get-Process ping -ErrorAction SilentlyContinue).Count -eq 0) $before
 
@@ -142,21 +143,23 @@ Open $p 'HUSH_A'; Start-Sleep 2; $p.Refresh(); $cpu = $p.TotalProcessorTime.Tota
 $used = ($p.TotalProcessorTime.TotalSeconds - $cpu) * 10
 Write-Host ("waiting uses {0:n1}% of one core" -f $used)
 Check 'waiting uses little processor time' ($used -lt 25) $used
-Type '{ESC}'; End $p
+Press '{ESC}'; End $p
 
-# pictures
+}
+if ($Part -ne 'checks') {
 $long = 'demo --reason "Run the billing tests against the sandbox" --character'
 foreach ($who in 'raccoon', 'dog') {
     Theme 1
     $p = Start-Hush "$long $who"; Film "$who-in" 2.5
-    Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-light"; Type 'sk-abc123'; Start-Sleep -Milliseconds 250; Shot "$who-covers"
-    Type '{ENTER}'; Type 'sk_test_9{ENTER}'; Film "$who-out" 1.5; End $p
+    Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-light"; Press 'sk-abc123'; Start-Sleep -Milliseconds 250; Shot "$who-covers"
+    Press '{ENTER}'; Press 'sk_test_9{ENTER}'; Film "$who-out" 1.5; End $p
     Theme 0
-    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; Type '{ESC}'; Film "$who-no" 1.1; End $p
+    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; Press '{ESC}'; Film "$who-no" 1.1; End $p
     Theme 1
 }
-$p = Start-Hush "$long none"; Open $p 'OPENAI_API_KEY'; Shot 'none'; Type '{ESC}'; End $p
-$p = Start-Hush 'demo A B C D E F G H I J --character dog'; Open $p 'A'; Start-Sleep 1; Shot 'ten-keys'; Type '{ESC}'; End $p
+$p = Start-Hush "$long none"; Open $p 'OPENAI_API_KEY'; Shot 'none'; Press '{ESC}'; End $p
+$p = Start-Hush 'demo A B C D E F G H I J --character dog'; Open $p 'A'; Start-Sleep 1; Shot 'ten-keys'; Press '{ESC}'; End $p
+}
 
 Remove-Item $work -Recurse -Force
 Write-Host "$script:failed failed"

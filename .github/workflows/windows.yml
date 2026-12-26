@@ -6,14 +6,18 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, pictures]
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build hush.csproj -c Release -o out
-      - run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/e2e.ps1
+      - run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/e2e.ps1 -Part ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hush
+          name: hush-${{ matrix.part }}
           path: |
             out/hush.exe
             shots
