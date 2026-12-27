@@ -2,7 +2,7 @@
 param([string]$Part = 'all', [string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
+Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
 [void][U]::SetProcessDPIAware()
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -164,6 +164,34 @@ Open $p.Note 'HUSH_A'; Press '{ESC}'; End $p
 Check 'agent: cancel ends with 1' ($p.ExitCode -eq 1 -and $p.Out.Result -eq '') "$($p.ExitCode) $($p.Out.Result)"
 $p = Start-Agent 'run HUSH_A --timeout 2 -- npm --version'; End $p
 Check 'agent: time out ends with 124' ($p.ExitCode -eq 124) $p.ExitCode
+
+# another window has the keyboard: the note takes it, and says so when it loses it again
+Start-Process notepad; Start-Sleep 3
+$other = Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+[void][U]::SetForegroundWindow($other.MainWindowHandle); Start-Sleep -Milliseconds 300
+Check 'the other window is in front first' ([U]::GetForegroundWindow() -eq $other.MainWindowHandle)
+$p = Start-Hush 'get HUSH_A'
+[void](Wait-Find $p 'HUSH_A' 'Edit'); Start-Sleep -Milliseconds 1200; $p.Refresh()
+Check 'the note takes the keyboard' ([U]::GetForegroundWindow() -eq $p.MainWindowHandle)
+[void][U]::SetForegroundWindow($other.MainWindowHandle); Start-Sleep -Milliseconds 300; Shot 'not-listening'
+Check 'the note says when typing goes elsewhere' ($null -ne (Find $p 'Click this note before you type' 'Text'))
+Open $p 'HUSH_A'; Press 'abc{ENTER}'; End $p
+Check 'and works again once clicked' ($p.ExitCode -eq 0 -and $p.Out.Result -match 'abc') $p.Out.Result
+Stop-Process -Id $other.Id -Force
+
+# install, from the command line and from a double-click
+$env:CLAUDE_CONFIG_DIR = "$work\config one"
+$p = Start-Hush 'install'; End $p
+$there = "$env:CLAUDE_CONFIG_DIR\skills\hush"
+Check 'install puts the program and its skill in place' ($p.ExitCode -eq 0 -and (Get-FileHash "$there\hush.exe").Hash -eq (Get-FileHash $Exe).Hash -and @(Get-Content "$there\SKILL.md" -TotalCount 2)[1] -eq 'name: hush') $p.Err.Result
+$p = Start-Hush 'install'; End $p
+Check 'installing again is fine' ($p.ExitCode -eq 0) $p.Err.Result
+$env:CLAUDE_CONFIG_DIR = "$work\config two"
+$p = Start-Process $Exe -PassThru; $null = $p.Handle
+Open $p 'ANY_KEY'; Shot 'welcome'; Press 'pretend{ENTER}'
+$ok = Wait-Find $p 'OK' 'Button'; Shot 'installed'; $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); End $p
+Check 'a double-click offers the same install' ($p.ExitCode -eq 0 -and (Test-Path "$env:CLAUDE_CONFIG_DIR\skills\hush\hush.exe"))
+Remove-Item Env:CLAUDE_CONFIG_DIR
 
 # waiting is quiet
 $p = Start-Hush 'get HUSH_A'

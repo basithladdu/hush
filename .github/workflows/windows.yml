@@ -14,17 +14,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: dotnet build hush.csproj -c Release -o out
       - run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/e2e.ps1 -Part ${{ matrix.part }}
-      - name: Pack the Claude Code folder
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory pack/.claude/skills/hush | Out-Null
-          Copy-Item out/hush.exe, skills/hush/SKILL.md, LICENSE.query pack/.claude/skills/hush
-          tar -a -cf out/hush-for-claude-code.zip -C pack .claude
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: hush-${{ matrix.part }}
           path: |
             out/hush.exe
-            out/hush-for-claude-code.zip
             shots

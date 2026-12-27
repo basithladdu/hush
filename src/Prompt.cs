@@ -24,6 +24,7 @@ namespace Hush
 
         public event Action<List<KeyValuePair<string, string>>, bool> Provided;
         public Outcome Outcome { get; private set; }
+        public bool Remember { get { return note.Remember; } }
 
         readonly Request request;
         readonly Note note;
@@ -66,7 +67,8 @@ namespace Hush
             springs = new[] { height, swing, dark, cover, lookX, lookY, sad, wag, bag, ropeEnd };
 
             note = new Note(request) { Width = NoteWidth };
-            note.Submitted += () => Leave(Outcome.Provided);
+            // Enter in the first second was meant for whatever the person was typing before.
+            note.Submitted += () => { if (Now > 1) Leave(Outcome.Provided); };
             note.Dismissed += () => Leave(Outcome.Canceled);
             note.Minimized += () => WindowState = WindowState.Minimized;
             note.Typed += () => { hideUntil = Now + 0.9; Wake(); };
@@ -92,7 +94,16 @@ namespace Hush
 
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
             StateChanged += (s, e) => { dark.Target = WindowState == WindowState.Minimized ? 0 : Darkness; Wake(); };
-            Loaded += (s, e) => { Activate(); note.FocusFirst(); Wake(); };
+            Activated += (s, e) => note.Listening = true;
+            Deactivated += (s, e) => note.Listening = false;
+            Loaded += (s, e) =>
+            {
+                // Without the keyboard, a key typed at the raccoon would land in the chat behind it.
+                Native.TakeKeyboard(new WindowInteropHelper(this).Handle);
+                note.Listening = IsActive;
+                note.FocusFirst();
+                Wake();
+            };
         }
 
         double Now { get { return clock.Elapsed.TotalSeconds; } }

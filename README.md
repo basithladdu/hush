@@ -2,7 +2,9 @@
 
 A raccoon burglar climbs down your screen, holds up a note and politely asks for your API key. You type it, it covers its eyes, and the key goes straight to the command that needs it. Your coding agent never sees it in the chat.
 
-One small `hush.exe` for Windows 10 and 11. Nothing to install. Double-click it for a demo.
+One small `hush.exe` for Windows 10 and 11.
+
+**To install:** double-click `hush.exe`, type anything and hand it over. With "Add me to Claude Code" ticked, it copies itself into your Claude Code skills, and Claude Code asks for keys this way from then on. `hush install` does the same without the show. To remove it, delete `%USERPROFILE%\.claude\skills\hush`.
 
 ```sh
 hush run OPENAI_API_KEY --reason "Run the billing tests" -- npm test
@@ -17,7 +19,7 @@ hush demo --character dog
 - `--character` is `raccoon`, `dog` or `none`. Set `HUSH_CHARACTER` to keep your choice.
 - `--timeout SECONDS` gives up with exit status 124. Canceling is 1, a usage error is 2.
 
-In the note, Enter moves to the next empty field and hands everything over when all are filled. Esc cancels. Drag the note to move it. "Remember on this PC" keeps values in Windows Credential Manager, and a small key button fills them in next time.
+If another window has the keyboard, the note says "Click this note before you type". In the note, Enter moves to the next empty field and hands everything over when all are filled. Esc cancels. Drag the note to move it. "Remember on this PC" keeps values in Windows Credential Manager, and a small key button fills them in next time.
 
 ## What it does not protect against
 
@@ -38,7 +40,7 @@ To add a character, draw `src/NAME.svg` with the same group ids as `src/raccoon.
 
 ## Agents
 
-`skills/hush/SKILL.md` tells an agent when and how to use it. For Claude Code, put `hush.exe` next to that file and copy the `hush` folder to `%USERPROFILE%\.claude\skills`. Then ask for something that needs a key.
+`skills/hush/SKILL.md` tells an agent when and how to use it. The program carries a copy and installs it for Claude Code. For another agent, put `hush.exe` next to that file in its skills folder.
 
 ## Credit
 

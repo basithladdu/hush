@@ -9,10 +9,11 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>hush</AssemblyName>
     <RootNamespace>Hush</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <Company>WEDEVIT PRIVATE LIMITED</Company>
     <Product>Hush</Product>
     <ApplicationManifest>src/app.manifest</ApplicationManifest>
+    <ApplicationIcon>src/hush.ico</ApplicationIcon>
     <DebugType>none</DebugType>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -20,6 +21,7 @@
   <ItemGroup>
     <Compile Include="src/*.cs" />
     <EmbeddedResource Include="src/*.svg" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="skills/hush/SKILL.md;LICENSE.query" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="WindowsBase" />

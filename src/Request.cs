@@ -12,7 +12,7 @@ namespace Hush
         public string Hint;
     }
 
-    enum Mode { Run, Write, Get, Demo }
+    enum Mode { Run, Write, Get, Demo, Welcome }
 
     /// A message for the person at the command line, and the exit status that goes with it.
     sealed class ExitException : Exception
@@ -50,6 +50,9 @@ namespace Hush
   hush demo [--character NAME]
       Show the pop-up. Whatever you type is thrown away.
 
+  hush install
+      Add hush to Claude Code for this user, so it asks this way by itself.
+
 A KEY may carry a hint after a colon:
   hush run ""STRIPE_KEY:Restricted key, test mode"" -- npm test
 
@@ -62,6 +65,14 @@ Options:
 Exit status: 0 provided, 1 canceled, 2 usage error, 124 timed out.
 For run, the exit status is the command's own.
 ";
+
+        /// Double-clicked in Explorer: a try-out that also offers to install.
+        public static Request Welcome()
+        {
+            var request = Parse(new[] { "demo", "ANY_KEY:type whatever you like", "--reason", "Hi! Try handing me a pretend key." });
+            request.Mode = Mode.Welcome;
+            return request;
+        }
 
         static ExitException Bad(string message) { return new ExitException(2, message); }
 

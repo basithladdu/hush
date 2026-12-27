@@ -24,12 +24,25 @@ namespace Hush
         readonly ScrollViewer scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly CheckBox remember;
         readonly Button give;
+        readonly TextBlock asking;
+        readonly string who;
 
         public double FieldsHeight { set { scroller.MaxHeight = value; } }
         public bool Remember { get { return remember.IsChecked == true; } }
         public bool AnyRevealed { get { return fields.Any(f => f.Revealed); } }
         /// Where the typing is, from -1 at the left edge to 1 at the right.
         public double LookX { get { var f = fields.FirstOrDefault(x => x.HasFocus); return f == null ? 0 : Math.Min(1, f.Value.Length / 18.0 - 0.8); } }
+
+        /// Whether typing reaches this note or something behind it.
+        public bool Listening
+        {
+            set
+            {
+                asking.Text = value ? who + " is asking" : "Click this note before you type";
+                asking.Foreground = value ? muted : accent;
+                asking.FontWeight = value ? FontWeights.Normal : FontWeights.Bold;
+            }
+        }
 
         static Brush Color(string hex) { return (Brush)new BrushConverter().ConvertFromInvariantString(hex); }
 
@@ -48,7 +61,7 @@ namespace Hush
             var all = new StackPanel();
             Child = all;
 
-            string who = Native.Requester();
+            who = request.Mode == Mode.Welcome ? "A raccoon" : Native.Requester();
             var top = new DockPanel();
             var close = IconButton("M 0 0 L 9 9 M 9 0 L 0 9", "Cancel");
             close.Click += (s, e) => Dismissed();
@@ -58,7 +71,8 @@ namespace Hush
             DockPanel.SetDock(minimize, Dock.Right);
             top.Children.Add(close);
             top.Children.Add(minimize);
-            top.Children.Add(new TextBlock { Text = who + " is asking", FontFamily = Plain, FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center });
+            asking = new TextBlock { FontFamily = Plain, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            top.Children.Add(asking);
             all.Children.Add(top);
 
             string many = request.Keys.Count > 1 ? "these" : "this";
@@ -71,7 +85,7 @@ namespace Hush
             var list = new StackPanel();
             foreach (var key in request.Keys)
             {
-                var field = new Field(this, key, request.Mode == Mode.Demo ? null : Native.SavedSecret(key.Name));
+                var field = new Field(this, key, request.Mode >= Mode.Demo ? null : Native.SavedSecret(key.Name));
                 fields.Add(field);
                 list.Children.Add(field.View);
             }
@@ -104,6 +118,12 @@ namespace Hush
                 Visibility = request.Mode == Mode.Demo ? Visibility.Hidden : Visibility.Visible,
             };
             bottom.Children.Add(remember);
+            if (request.Mode == Mode.Welcome)
+            {
+                remember.Content = "Add me to Claude Code";
+                remember.ToolTip = "Copies hush into the .claude folder of your user, so Claude Code asks for keys this way.";
+                remember.IsChecked = true;
+            }
             all.Children.Add(bottom);
             Refresh();
         }

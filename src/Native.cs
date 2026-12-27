@@ -39,6 +39,21 @@ namespace Hush
             ShowWindow(shade, darkness > 0.004 ? 4 : 0);
         }
 
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window, IntPtr process);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(int from, int to, bool attach);
+        [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
+
+        /// Windows lets only the program in front hand over the keyboard, so join its input for a moment.
+        public static void TakeKeyboard(IntPtr window)
+        {
+            int front = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), here = GetCurrentThreadId();
+            bool joined = front != 0 && front != here && AttachThreadInput(here, front, true);
+            SetForegroundWindow(window);
+            if (joined) AttachThreadInput(here, front, false);
+        }
+
         public static void MoveTo(IntPtr window, int x, int y) { SetWindowPos(window, IntPtr.Zero, x, y, 0, 0, 1 | 4 | 16); }
 
         /// The screen the mouse is on, in real pixels.

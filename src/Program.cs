@@ -22,14 +22,30 @@ namespace Hush
             {
                 if (args.Length == 0)
                 {
-                    // Double-clicked in Explorer: this console holds nobody else, so show the demo.
+                    // Double-clicked in Explorer: this console holds nobody else.
                     if (Native.GetConsoleProcessList(new int[2], 2) != 1) { Console.Error.Write(Request.Usage); return 2; }
-                    args = new[] { "demo" };
+                    return Ask(Request.Welcome());
                 }
+                if (args[0] == "install") { Say("added to Claude Code: " + Install()); return 0; }
                 if (args[0] == "-h" || args[0] == "--help" || args[0] == "help") { Output.Print(Request.Usage); return 0; }
                 return Ask(Request.Parse(args));
             }
             catch (ExitException e) { Say(e.Message); return e.Status; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say(e.Message); return 1; }
+        }
+
+        /// Puts this program and its instructions for agents in Claude Code's folder of personal skills.
+        static string Install()
+        {
+            string home = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+            if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+            string folder = Path.Combine(home, "skills", "hush"), here = Assembly.GetExecutingAssembly().Location, there = Path.Combine(folder, "hush.exe");
+            Directory.CreateDirectory(folder);
+            if (!string.Equals(here, Path.GetFullPath(there), StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(there, File.ReadAllBytes(here));
+            foreach (var name in new[] { "SKILL.md", "LICENSE.query" })
+                using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+                using (var to = File.Create(Path.Combine(folder, name))) from.CopyTo(to);
+            return folder;
         }
 
         static void Remember(List<KeyValuePair<string, string>> values)
@@ -54,7 +70,8 @@ namespace Hush
             {
                 try
                 {
-                    if (remember) Remember(values);
+                    if (request.Mode == Mode.Welcome) { if (remember) Install(); }
+                    else if (remember) Remember(values);
                     if (request.Mode == Mode.Run)
                     {
                         Say("got " + names);
@@ -79,6 +96,10 @@ namespace Hush
 
             if (prompt.Outcome == Outcome.Canceled) throw new ExitException(1, "canceled");
             if (prompt.Outcome == Outcome.TimedOut) throw new ExitException(124, "timed out after " + request.Timeout + "s");
+            if (request.Mode == Mode.Welcome && prompt.Remember)
+                MessageBox.Show(status == 0
+                    ? "Hush is now part of Claude Code on this PC.\n\nNext time it needs a key, it will ask you this way. You can delete the file you downloaded."
+                    : "Hush could not copy itself into Claude Code's folder. Close any other hush note and try again.", "Hush");
             if (child == null) return status;
             child.WaitForExit();
             Native.Untie();
