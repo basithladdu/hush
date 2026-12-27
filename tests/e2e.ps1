@@ -137,6 +137,34 @@ Open $p 'HUSH_A'; Press 'x{ENTER}'; Start-Sleep 3
 $before = @(Get-Process ping -ErrorAction SilentlyContinue).Count; $p.Kill(); Start-Sleep 1
 Check 'stopping hush stops the command' ($before -eq 1 -and @(Get-Process ping -ErrorAction SilentlyContinue).Count -eq 0) $before
 
+# the way a coding agent runs it: the skill folder, from Git Bash, by its full path
+$skill = "$work\.claude\skills\hush"
+New-Item -ItemType Directory $skill | Out-Null
+Copy-Item $Exe $skill
+function Start-Agent($line) {
+    [IO.File]::WriteAllText("$work\agent.sh", "`"$skill/hush.exe`" $line`n")
+    $info = New-Object Diagnostics.ProcessStartInfo 'C:\Program Files\Git\bin\bash.exe', 'agent.sh'
+    $info.UseShellExecute = $false; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true; $info.WorkingDirectory = $work
+    $p = [Diagnostics.Process]::Start($info)
+    $p | Add-Member Out $p.StandardOutput.ReadToEndAsync()
+    $p | Add-Member Err $p.StandardError.ReadToEndAsync()
+    for ($i = 0; $i -lt 100 -and -not ($note = Get-Process hush -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+    $p | Add-Member Note $note
+    $p
+}
+$p = Start-Agent "run HUSH_A --timeout 60 -- node -e 'console.log(process.env.HUSH_A.length, process.argv[1])' 'two words'"
+Open $p.Note 'HUSH_A'; Press 'sk-secret-123{ENTER}'; End $p
+Check 'agent: the command gets the value' ($p.Out.Result.Trim() -eq '13 two words' -and $p.ExitCode -eq 0) "$($p.ExitCode) $($p.Out.Result) $($p.Err.Result)"
+Check 'agent: the value is not in the output' (-not ($p.Out.Result + $p.Err.Result).Contains('sk-secret')) $p.Err.Result
+$p = Start-Agent 'run HUSH_A -- npm --version'
+Open $p.Note 'HUSH_A'; Press 'x{ENTER}'; End $p 60
+Check 'agent: npm runs' ($p.ExitCode -eq 0 -and $p.Out.Result -match '^\d+\.') "$($p.ExitCode) $($p.Out.Result) $($p.Err.Result)"
+$p = Start-Agent 'run HUSH_A -- npm --version'
+Open $p.Note 'HUSH_A'; Press '{ESC}'; End $p
+Check 'agent: cancel ends with 1' ($p.ExitCode -eq 1 -and $p.Out.Result -eq '') "$($p.ExitCode) $($p.Out.Result)"
+$p = Start-Agent 'run HUSH_A --timeout 2 -- npm --version'; End $p
+Check 'agent: time out ends with 124' ($p.ExitCode -eq 124) $p.ExitCode
+
 # waiting is quiet
 $p = Start-Hush 'get HUSH_A'
 Open $p 'HUSH_A'; Start-Sleep 2; $p.Refresh(); $cpu = $p.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $p.Refresh()
