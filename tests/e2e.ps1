@@ -191,6 +191,9 @@ $p = Start-Process $Exe -PassThru; $null = $p.Handle
 Open $p 'ANY_KEY'; Shot 'welcome'; Press 'pretend{ENTER}'
 $ok = Wait-Find $p 'OK' 'Button'; Shot 'installed'; $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); End $p
 Check 'a double-click offers the same install' ($p.ExitCode -eq 0 -and (Test-Path "$env:CLAUDE_CONFIG_DIR\skills\hush\hush.exe"))
+$p = Start-Process $Exe -PassThru; $null = $p.Handle
+Open $p 'ANY_KEY'; Press '{ESC}'; End $p
+Check 'a double-click can be canceled' ($p.ExitCode -eq 1) $p.ExitCode
 Remove-Item Env:CLAUDE_CONFIG_DIR
 
 # waiting is quiet

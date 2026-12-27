@@ -22,8 +22,9 @@ namespace Hush
             {
                 if (args.Length == 0)
                 {
-                    // Double-clicked in Explorer: this console holds nobody else.
+                    // Double-clicked in Explorer: this console holds nobody else, so it can go.
                     if (Native.GetConsoleProcessList(new int[2], 2) != 1) { Console.Error.Write(Request.Usage); return 2; }
+                    Native.FreeConsole();
                     return Ask(Request.Welcome());
                 }
                 if (args[0] == "install") { Say("added to Claude Code: " + Install()); return 0; }

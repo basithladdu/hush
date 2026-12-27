@@ -73,6 +73,7 @@ namespace Hush
         public static extern bool MoveFileEx(string from, string to, int flags);
 
         [DllImport("kernel32.dll")] public static extern int GetConsoleProcessList(int[] ids, int count);
+        [DllImport("kernel32.dll")] public static extern bool FreeConsole();
 
         // Who is asking
 
