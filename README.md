@@ -38,7 +38,7 @@ To add a character, draw `src/NAME.svg` with the same group ids as `src/raccoon.
 
 ## Agents
 
-`skills/hush/SKILL.md` tells an agent when and how to use it.
+`skills/hush/SKILL.md` tells an agent when and how to use it. For Claude Code, put `hush.exe` next to that file and copy the `hush` folder to `%USERPROFILE%\.claude\skills`. Then ask for something that needs a key.
 
 ## Credit
 

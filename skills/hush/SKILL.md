@@ -7,6 +7,11 @@ description: Ask the person for secrets (API keys, tokens, passwords, connection
 
 Anything pasted into chat stays in the transcript. `hush` keeps the value out of it.
 
+The program sits beside this file. In every command below, write its full path in place of `hush`:
+
+- Bash: `"${CLAUDE_SKILL_DIR}/hush.exe" run ...`
+- PowerShell: `& "${CLAUDE_SKILL_DIR}/hush.exe" run ...`
+
 1. **`hush run`**, the default. Runs one command with the values as environment variables.
 
    ```sh
@@ -21,13 +26,13 @@ Anything pasted into chat stays in the transcript. `hush` keeps the value out of
 
 Ask for everything a task needs in one go. Use the exact variable names the code reads. Add a hint after a colon if the person may not know where to find a value: `"GITHUB_TOKEN:Fine-grained, contents read"`. Keep `--reason` to one short, true sentence.
 
-The note waits until the person answers. Run it in the foreground with a timeout of several minutes, or pass `--timeout SECONDS`.
+The note waits until the person answers. Run it in the foreground with the tool timeout at 600000 ms, and pass `--timeout 570` so the note leaves before the tool gives up.
 
 | Exit status | Meaning | Then |
 | --- | --- | --- |
 | 0 | Provided. For `run`, any status is the command's own | Continue |
 | 1 | The person canceled | Ask in chat whether to go on without it. Do not open the note again unasked |
-| 2 | Usage error | See `hush --help` |
+| 2 | Usage error | Run it with `--help` |
 | 124 | Timed out | Tell the person the note expired |
 
 Never print, log or commit the values, never pass them as command arguments, and never run a command whose purpose is to show them. It needs the person's own Windows desktop, so it does not work over SSH, in CI or in containers.
