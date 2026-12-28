@@ -51,6 +51,7 @@ namespace Hush
         {
             if (!Environment.UserInteractive) throw new ExitException(1, "no desktop to show the pop-up on. Set the variables yourself instead.");
 
+            var command = request.Mode == Mode.Run ? Output.Prepare(request.Command) : null;
             Process child = null;
             int status = 0;
             string names = string.Join(", ", request.Keys.Select(k => k.Name));
@@ -75,7 +76,7 @@ namespace Hush
                         Say("got " + names);
                         // Ctrl+C goes to the command, which decides when to stop.
                         Console.CancelKeyPress += (s, e) => e.Cancel = true;
-                        child = Output.Start(request.Command, values);
+                        child = Output.Start(command, values);
                         Native.Tie(child);
                     }
                     else if (request.Mode == Mode.Write)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -135,6 +136,11 @@ For run, the exit status is the command's own.
                     if (positionals.Count == 0) throw Bad("write needs a FILE");
                     request.File = positionals[0];
                     positionals.RemoveAt(0);
+                    string full;
+                    try { full = Path.GetFullPath(request.File); }
+                    catch (Exception e) when (e is ArgumentException || e is NotSupportedException) { throw Bad("not a file name: " + request.File); }
+                    if (Directory.Exists(full)) throw Bad(request.File + " is a folder");
+                    if (!Directory.Exists(Path.GetDirectoryName(full))) throw Bad("no such folder: " + Path.GetDirectoryName(full));
                     break;
                 case "get":
                     request.Mode = Mode.Get;

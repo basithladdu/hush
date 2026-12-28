@@ -55,7 +55,7 @@ namespace Hush
         readonly Spring[] springs;
 
         bool moving, bagged, done, installed;
-        double last, blinkAt = -1, hideUntil = -9, leftAt = -1;
+        double last, blinkAt = -1, hideUntil = -9, leftAt = -1, openedAt = double.MaxValue;
 
         public Prompt(Request request)
         {
@@ -71,8 +71,9 @@ namespace Hush
             springs = new[] { height, swing, dark, coverL, coverR, lookX, lookY, sad, wag, bag, ropeEnd };
 
             note = new Note(request) { Width = NoteWidth };
-            // Enter in the first second was meant for whatever the person was typing before.
-            note.Submitted += () => { if (Now > 1) Submit(); };
+            note.Submitted += Submit;
+            // Keys in the first second were meant for whatever the person was typing before.
+            PreviewTextInput += (s, e) => e.Handled = Now < openedAt + 1;
             note.Dismissed += () => Leave(Outcome.Canceled);
             note.Minimized += () => WindowState = WindowState.Minimized;
             note.Typed += () => { hideUntil = Now + 0.9; Wake(); };
@@ -82,7 +83,7 @@ namespace Hush
             note.Swapped += Swap;
             // Off to the right, so the page where the key is made can be read.
             note.Fetching += () => Native.MoveTo(new WindowInteropHelper(this).Handle, screen.Right - (int)((Wide - (Wide - NoteWidth) / 2 + 24) * VisualTreeHelper.GetDpi(this).DpiScaleX), screen.Top);
-            note.SizeChanged += (s, e) => shadow.Height = e.NewSize.Height;
+            note.SizeChanged += (s, e) => { shadow.Height = e.NewSize.Height; if (IsLoaded) Height = Math.Max(Height, noteTop + e.NewSize.Height + 60); };
             Content = stage;
             stage.Children.Add(rope);
             stage.Children.Add(rig);
@@ -96,7 +97,7 @@ namespace Hush
             if (request.Character == "none") rope.Visibility = Visibility.Collapsed;
             else { rig.Children.Add(bubble); PutCharacter(); }
 
-            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
+            PreviewKeyDown += (s, e) => { if (Now < openedAt + 1 && Keyboard.Modifiers == ModifierKeys.None) e.Handled = true; else if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
             StateChanged += (s, e) => { dark.Target = WindowState == WindowState.Minimized ? 0 : Darkness; Wake(); };
             // The person may go and fetch a key: light the screen up again while they do.
             Activated += (s, e) => { note.Listening = true; if (Outcome == Outcome.Waiting) dark.Target = Darkness; Wake(); };
@@ -107,6 +108,7 @@ namespace Hush
                 Native.TakeKeyboard(new WindowInteropHelper(this).Handle);
                 note.Listening = IsActive;
                 note.FocusFirst();
+                openedAt = Now;
                 Wake();
             };
         }

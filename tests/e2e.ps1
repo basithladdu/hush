@@ -90,9 +90,8 @@ $p = Start-Hush 'run HUSH_A -- npm --version'
 Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p 60
 Check 'npm runs' ($p.ExitCode -eq 0 -and $p.Out.Result -match '^\d+\.') "$($p.ExitCode) $($p.Out.Result) $($p.Err.Result)"
 
-$p = Start-Hush 'run HUSH_A -- no-such-program'
-Open $p 'HUSH_A'; Press 'x{ENTER}'; End $p
-Check 'a missing command ends with 127' ($p.ExitCode -eq 127) "$($p.ExitCode) $($p.Err.Result)"
+$p = Start-Hush 'run HUSH_A -- no-such-program'; End $p
+Check 'a missing command ends with 127, before asking' ($p.ExitCode -eq 127) "$($p.ExitCode) $($p.Err.Result)"
 
 # cancel, close, time out, bad usage
 $p = Start-Hush 'run HUSH_A -- cmd /c echo ran'
@@ -103,7 +102,7 @@ Open $p 'HUSH_A'; Click $p 'Cancel'; End $p
 Check 'the X cancels' ($p.ExitCode -eq 1) $p.ExitCode
 $p = Start-Hush 'get HUSH_A --timeout 2'; End $p
 Check 'time out ends with 124' ($p.ExitCode -eq 124) "$($p.ExitCode) $($p.Err.Result)"
-foreach ($bad in 'run HUSH_A', 'get', 'get 1BAD', 'get A a', 'get A --nope', 'zzz A') {
+foreach ($bad in 'run HUSH_A', 'get', 'get 1BAD', 'get A a', 'get A --nope', 'zzz A', 'write no\such\folder\.env A', 'write . A') {
     $p = Start-Hush $bad; End $p
     Check "usage error: $bad" ($p.ExitCode -eq 2) $p.ExitCode
 }
@@ -124,6 +123,12 @@ $p = Start-Hush 'write .env HUSH_A'
 Open $p 'HUSH_A'; Press 'new{ENTER}'; End $p
 $got = [IO.File]::ReadAllText("$work\.env")
 Check 'write updates every assignment and keeps comments and line endings' ($got -ceq "OTHER='one`nHUSH_A=inside`ntwo'`r`nexport`tHUSH_A = `"new`"  # keep`nHUSH_A=`"new`"") $got
+
+[IO.File]::WriteAllText("$work\.env", "# caf$([char]0xE9)`nHUSH_A=a#b c # keep`n", [Text.Encoding]::Default)
+$p = Start-Hush 'write .env HUSH_A'
+Open $p 'HUSH_A'; Press 'new{ENTER}'; End $p
+$got = [IO.File]::ReadAllText("$work\.env", [Text.Encoding]::Default)
+Check 'write leaves an old Windows encoding alone and no part of the old value' ($got -ceq "# caf$([char]0xE9)`nHUSH_A=`"new`" # keep`n") $got
 
 # paste a key file with several lines, look at it, remember it, use it again
 [Windows.Forms.Clipboard]::SetText("-----BEGIN-----`r`nabc`r`n-----END-----`r`n")
@@ -185,6 +190,12 @@ Check 'the note says when typing goes elsewhere' ($null -ne (Find $p 'Click this
 Open $p 'HUSH_A'; Press 'abc{ENTER}'; End $p
 Check 'and works again once clicked' ($p.ExitCode -eq 0 -and $p.Out.Result -match 'abc') $p.Out.Result
 Stop-Process -Id $other.Id -Force
+
+# whatever was being typed when the note came up is not part of the key
+$p = Start-Hush 'get HUSH_A'
+[void](Wait-Find $p 'HUSH_A' 'Edit'); [Windows.Forms.SendKeys]::SendWait('zz {ENTER}')
+Open $p 'HUSH_A'; Press 'abc{ENTER}'; End $p
+Check 'stray typing stays out of the key' ($p.ExitCode -eq 0 -and $p.Out.Result -eq "HUSH_A=`"abc`"`n") $p.Out.Result
 
 # install, from the command line and from a double-click
 $env:CLAUDE_CONFIG_DIR = "$work\config one"

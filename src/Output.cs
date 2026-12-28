@@ -50,17 +50,18 @@ namespace Hush
             string existing = "";
             Encoding encoding = Utf8;
             if (File.Exists(path))
-                using (var reader = new StreamReader(path, Utf8, true))
-                {
-                    existing = reader.ReadToEnd();
-                    encoding = reader.CurrentEncoding;
-                }
+            {
+                var strict = new UTF8Encoding(false, true);
+                try { existing = Read(path, strict, out encoding); }
+                catch (DecoderFallbackException) { existing = Read(path, Encoding.Default, out encoding); }
+                if (encoding == strict) encoding = Utf8;
+            }
             // Match whole assignments so a line inside a quoted value can't be mistaken for a key.
             var replacements = values.ToDictionary(v => v.Key, v => DotenvQuote(v.Value));
             var found = new HashSet<string>();
             string merged = Regex.Replace(existing,
                 @"(?ms)(?:^|(?<=\r))(?<prefix>[ \t]*(?:export[ \t]+)?(?<name>[\w.-]+)[ \t]*=[ \t]*)" +
-                @"(?:""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^\r\n#]*[^ \t\r\n#])?(?=[ \t]*(?:#|\r|\n|\z))",
+                @"(?:""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^\r\n]*?)(?=[ \t]+#|[ \t]*(?:\r|\n|\z))",
                 match =>
                 {
                     string name = match.Groups["name"].Value, replacement;
@@ -97,8 +98,18 @@ namespace Hush
             finally { File.Delete(temporary); }
         }
 
-        /// Starts the command with the values in its environment. It shares this console and its input and output.
-        public static Process Start(string[] command, Values values)
+        static string Read(string path, Encoding otherwise, out Encoding used)
+        {
+            using (var reader = new StreamReader(path, otherwise, true))
+            {
+                string text = reader.ReadToEnd();
+                used = reader.CurrentEncoding;
+                return text;
+            }
+        }
+
+        /// Finds out how to start the command, so a mistake in it shows before the person is asked for anything.
+        public static ProcessStartInfo Prepare(string[] command)
         {
             string file = Resolve(command[0]);
             string extension = Path.GetExtension(file).ToLowerInvariant();
@@ -118,6 +129,12 @@ namespace Hush
                 throw new ExitException(126, "Windows can't start " + command[0] + " by itself. Name the program that runs it, such as: -- "
                     + (extension == ".ps1" ? "powershell -File " : extension == ".py" ? "python " : "bash ") + command[0]);
             }
+            return info;
+        }
+
+        /// Starts the command with the values in its environment. It shares this console and its input and output.
+        public static Process Start(ProcessStartInfo info, Values values)
+        {
             foreach (var value in values) info.EnvironmentVariables[value.Key] = value.Value;
             return Process.Start(info);
         }

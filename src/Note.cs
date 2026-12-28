@@ -246,7 +246,7 @@ namespace Hush
                 var top = new DockPanel();
                 if (service != null)
                 {
-                    var get = note.LinkButton("Get a key", () => { note.Fetching(); System.Diagnostics.Process.Start(service.Page); });
+                    var get = note.LinkButton("Get a key", () => { note.Fetching(); Browse(service.Page); });
                     get.ToolTip = service.Page;
                     get.VerticalAlignment = VerticalAlignment.Top;
                     AutomationProperties.SetName(get, "Get a key for " + key.Name);
@@ -294,6 +294,13 @@ namespace Hush
                 row.Children.Add(boxes);
                 underline = new Border { BorderThickness = new Thickness(0, 0, 0, 2), BorderBrush = note.line, Child = row };
                 View.Children.Add(underline);
+            }
+
+            /// Without a browser to open it, the page stays readable in the link's tooltip.
+            static void Browse(string page)
+            {
+                try { System.Diagnostics.Process.Start(page); }
+                catch (System.ComponentModel.Win32Exception) { }
             }
 
             void Changed() { if (note.give == null) return; Advise(); note.Refresh(); note.Typed(); }
