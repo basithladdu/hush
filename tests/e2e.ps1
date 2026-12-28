@@ -109,14 +109,21 @@ foreach ($bad in 'run HUSH_A', 'get', 'get 1BAD', 'get A a', 'get A --nope', 'zz
 }
 
 # write: keeps other lines, replaces the key, only this user can read it
-[IO.File]::WriteAllText("$work\.env", "# mine`r`nHUSH_A=old`r`nKEEP=1")
+[IO.File]::WriteAllText("$work\.env", "# mine`r`nHUSH_A=old`r`nKEEP=1", [Text.Encoding]::UTF8)
 $p = Start-Hush 'write .env HUSH_A HUSH_B'
 Open $p 'HUSH_A'; Press 'a"b$c{ENTER}'; Press 'new{ENTER}'; End $p
 $got = [IO.File]::ReadAllText("$work\.env")
 Check 'write merges into the .env file' ($got -eq "# mine`r`nHUSH_A=`"a\`"b\`$c`"`r`nKEEP=1`r`nHUSH_B=`"new`"`r`n") $got
+Check 'write keeps the UTF-8 BOM' ([BitConverter]::ToString([IO.File]::ReadAllBytes("$work\.env"), 0, 3) -eq 'EF-BB-BF')
 $rules = (Get-Acl "$work\.env").Access | ForEach-Object { $_.IdentityReference.Value }
 Check 'only this user and SYSTEM can open it' (@($rules).Count -eq 2 -and $rules -contains 'NT AUTHORITY\SYSTEM') ($rules -join ', ')
 Check 'no temporary file is left' (@(Get-ChildItem $work -Filter '*.hush-*' -Force).Count -eq 0)
+
+[IO.File]::WriteAllText("$work\.env", "OTHER='one`nHUSH_A=inside`ntwo'`r`nexport`tHUSH_A = 'x#y'  # keep`nHUSH_A=last")
+$p = Start-Hush 'write .env HUSH_A'
+Open $p 'HUSH_A'; Press 'new{ENTER}'; End $p
+$got = [IO.File]::ReadAllText("$work\.env")
+Check 'write updates every assignment and keeps comments and line endings' ($got -ceq "OTHER='one`nHUSH_A=inside`ntwo'`r`nexport`tHUSH_A = `"new`"  # keep`nHUSH_A=`"new`"") $got
 
 # paste a key file with several lines, look at it, remember it, use it again
 [Windows.Forms.Clipboard]::SetText("-----BEGIN-----`r`nabc`r`n-----END-----`r`n")

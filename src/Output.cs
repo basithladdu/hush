@@ -7,6 +7,7 @@ using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace Hush
@@ -46,20 +47,34 @@ namespace Hush
         public static void MergeDotenv(Values values, string path)
         {
             path = Path.GetFullPath(path);
-            string existing = File.Exists(path) ? File.ReadAllText(path) : "";
-            string newline = existing.Contains("\r\n") ? "\r\n" : "\n";
-            var lines = existing.Replace("\r\n", "\n").Split('\n').ToList();
-            if (lines[lines.Count - 1] == "") lines.RemoveAt(lines.Count - 1);
+            string existing = "";
+            Encoding encoding = Utf8;
+            if (File.Exists(path))
+                using (var reader = new StreamReader(path, Utf8, true))
+                {
+                    existing = reader.ReadToEnd();
+                    encoding = reader.CurrentEncoding;
+                }
+            // Match whole assignments so a line inside a quoted value can't be mistaken for a key.
+            var replacements = values.ToDictionary(v => v.Key, v => DotenvQuote(v.Value));
+            var found = new HashSet<string>();
+            string merged = Regex.Replace(existing,
+                @"(?ms)(?:^|(?<=\r))(?<prefix>[ \t]*(?:export[ \t]+)?(?<name>[\w.-]+)[ \t]*=[ \t]*)" +
+                @"(?:""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^\r\n#]*[^ \t\r\n#])?(?=[ \t]*(?:#|\r|\n|\z))",
+                match =>
+                {
+                    string name = match.Groups["name"].Value, replacement;
+                    if (!replacements.TryGetValue(name, out replacement)) return match.Value;
+                    found.Add(name);
+                    return match.Groups["prefix"].Value + replacement;
+                });
+            string newline = Regex.Match(existing, @"\r\n?|\n").Value;
+            if (newline == "") newline = "\n";
             foreach (var value in values)
             {
-                string line = value.Key + "=" + DotenvQuote(value.Value);
-                int match = lines.FindIndex(raw =>
-                {
-                    string trimmed = raw.Trim();
-                    if (trimmed.StartsWith("export ")) trimmed = trimmed.Substring(7).TrimStart();
-                    return trimmed.StartsWith(value.Key + "=", StringComparison.Ordinal);
-                });
-                if (match >= 0) lines[match] = line; else lines.Add(line);
+                if (found.Contains(value.Key)) continue;
+                if (merged.Length > 0 && !merged.EndsWith("\n") && !merged.EndsWith("\r")) merged += newline;
+                merged += value.Key + "=" + replacements[value.Key] + newline;
             }
 
             var access = new FileSecurity();
@@ -72,7 +87,9 @@ namespace Hush
             {
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, access))
                 {
-                    var bytes = Utf8.GetBytes(string.Concat(lines.Select(l => l + newline)));
+                    var bom = encoding.GetPreamble();
+                    file.Write(bom, 0, bom.Length);
+                    var bytes = encoding.GetBytes(merged);
                     file.Write(bytes, 0, bytes.Length);
                 }
                 if (!Native.MoveFileEx(temporary, path, Native.MOVEFILE_REPLACE_EXISTING)) throw new Win32Exception();
