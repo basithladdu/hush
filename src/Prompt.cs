@@ -34,7 +34,7 @@ namespace Hush
         readonly Rectangle shadow = new Rectangle { Fill = Brushes.Black, Opacity = 0.32, RadiusX = 4, RadiusY = 4, Effect = new BlurEffect { Radius = 16 } };
         readonly Line rope = new Line { Stroke = new SolidColorBrush(Color.FromRgb(0xB8, 0x9B, 0x6E)), StrokeThickness = 6, StrokeDashArray = new DoubleCollection { 1.6, 0.25 } };
         readonly Canvas bubble = new Canvas { Visibility = Visibility.Collapsed };
-        readonly TextBlock words = new TextBlock { FontFamily = Note.Hand, FontSize = 17, Foreground = new SolidColorBrush(Color.FromRgb(0x23, 0x26, 0x2D)), Margin = new Thickness(15, 6, 15, 8) };
+        readonly TextBlock words = new TextBlock { FontFamily = Look.Hand, FontSize = 17, Foreground = new SolidColorBrush(Color.FromRgb(0x23, 0x26, 0x2D)), Margin = new Thickness(15, 6, 15, 8) };
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DispatcherTimer ticker = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(10) };
         IntPtr shade;
@@ -55,7 +55,7 @@ namespace Hush
         readonly Spring[] springs;
 
         bool moving, bagged, done, installed;
-        double last, blinkAt = -1, hideUntil = -9, leftAt = -1, openedAt = double.MaxValue;
+        double last, blinkAt = -1, hideUntil = -9, leftAt = -1, listenFrom = double.MaxValue;
 
         public Prompt(Request request)
         {
@@ -72,8 +72,8 @@ namespace Hush
 
             note = new Note(request) { Width = NoteWidth };
             note.Submitted += Submit;
-            // Keys in the first second were meant for whatever the person was typing before.
-            PreviewTextInput += (s, e) => e.Handled = Now < openedAt + 1;
+            // Keys in the first second, and on until the first short pause, were meant for whatever the person was typing before.
+            PreviewTextInput += (s, e) => e.Handled = Stray();
             note.Dismissed += () => Leave(Outcome.Canceled);
             note.Minimized += () => WindowState = WindowState.Minimized;
             note.Typed += () => { hideUntil = Now + 0.9; Wake(); };
@@ -97,7 +97,7 @@ namespace Hush
             if (request.Character == "none") rope.Visibility = Visibility.Collapsed;
             else { rig.Children.Add(bubble); PutCharacter(); }
 
-            PreviewKeyDown += (s, e) => { if (Now < openedAt + 1 && Keyboard.Modifiers == ModifierKeys.None) e.Handled = true; else if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
+            PreviewKeyDown += (s, e) => { if (Keyboard.Modifiers == ModifierKeys.None && Stray()) e.Handled = true; else if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
             StateChanged += (s, e) => { dark.Target = WindowState == WindowState.Minimized ? 0 : Darkness; Wake(); };
             // The person may go and fetch a key: light the screen up again while they do.
             Activated += (s, e) => { note.Listening = true; if (Outcome == Outcome.Waiting) dark.Target = Darkness; Wake(); };
@@ -108,7 +108,8 @@ namespace Hush
                 Native.TakeKeyboard(new WindowInteropHelper(this).Handle);
                 note.Listening = IsActive;
                 note.FocusFirst();
-                openedAt = Now;
+                listenFrom = Now + 1;
+                if (request.Mode < Mode.Demo) System.Media.SystemSounds.Exclamation.Play();
                 Wake();
             };
         }
@@ -129,6 +130,13 @@ namespace Hush
                 Canvas.SetLeft(part, Wide / 2 - Character.Middle);
                 Canvas.SetTop(part, noteTop - Character.Edge);
             }
+        }
+
+        bool Stray()
+        {
+            if (Now >= listenFrom) return false;
+            if (listenFrom < double.MaxValue) listenFrom = Math.Max(listenFrom, Now + 0.4);
+            return true;
         }
 
         double Now { get { return clock.Elapsed.TotalSeconds; } }

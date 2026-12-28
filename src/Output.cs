@@ -139,8 +139,23 @@ namespace Hush
             return Process.Start(info);
         }
 
+        /// Starts the command and gives it the values as JSON on its input.
+        public static Process Feed(ProcessStartInfo info, Values values)
+        {
+            info.RedirectStandardInput = true;
+            // .NET greets the command with the byte order mark of the console's encoding. In UTF-8 that would spoil the JSON.
+            var before = Console.InputEncoding;
+            bool marked = before.GetPreamble().Length > 0;
+            if (marked) Console.InputEncoding = Utf8;
+            var child = Process.Start(info);
+            if (marked) Console.InputEncoding = before;
+            var bytes = Utf8.GetBytes(Render(values, "json"));
+            using (var input = child.StandardInput.BaseStream) input.Write(bytes, 0, bytes.Length);
+            return child;
+        }
+
         /// Finds the file the way the command prompt would: a path as given, or a name on PATH, with each PATHEXT ending.
-        static string Resolve(string name)
+        public static string Resolve(string name)
         {
             var endings = (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';').Where(e => e != "").ToList();
             // A file with no ending, such as the npm script for Unix shells, comes last.

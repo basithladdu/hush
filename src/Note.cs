@@ -9,7 +9,6 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using Microsoft.Win32;
 
 namespace Hush
 {
@@ -18,14 +17,14 @@ namespace Hush
     {
         public event Action Submitted, Dismissed, Minimized, Typed, Looked, Swapped, Fetching;
 
-        public static readonly FontFamily Hand = new FontFamily("Segoe Print, Segoe UI");
-        static readonly FontFamily Plain = new FontFamily("Segoe UI"), Code = new FontFamily("Cascadia Mono, Consolas");
-        readonly Brush paper, ink, muted, line, accent;
+        static readonly FontFamily Hand = Look.Hand, Plain = Look.Plain, Code = Look.Code;
+        static readonly Brush paper = Look.Paper, ink = Look.Ink, muted = Look.Muted, line = Look.Line, accent = Look.Accent;
         readonly List<Field> fields = new List<Field>();
         readonly ScrollViewer scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly CheckBox remember;
         readonly Button give;
         readonly TextBlock asking;
+        readonly string project;
         string who;
 
         public double FieldsHeight { set { scroller.MaxHeight = value; } }
@@ -39,23 +38,14 @@ namespace Hush
         {
             set
             {
-                asking.Text = value ? who + " is asking" : "Click this note before you type";
+                asking.Text = value ? who + " is asking" + (project == null ? "" : ", for " + project) : "Click this note before you type";
                 asking.Foreground = value ? muted : accent;
                 asking.FontWeight = value ? FontWeights.Normal : FontWeights.Bold;
             }
         }
 
-        static Brush Color(string hex) { return (Brush)new BrushConverter().ConvertFromInvariantString(hex); }
-
         public Note(Request request)
         {
-            bool light = !Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1), 0);
-            paper = Color(light ? "#FFFDF6" : "#2C2F36");
-            ink = Color(light ? "#23262D" : "#F1EEE6");
-            muted = Color(light ? "#696D75" : "#A9ADB5");
-            line = Color(light ? "#BDB8AA" : "#5B606B");
-            accent = Color(light ? "#2F5FA8" : "#9DBDF5");
-
             Background = paper;
             CornerRadius = new CornerRadius(4);
             Padding = new Thickness(24, 16, 24, 18);
@@ -63,6 +53,7 @@ namespace Hush
             Child = all;
 
             who = request.Mode == Mode.Welcome ? "A " + request.Character : Native.Requester();
+            project = request.Mode < Mode.Demo ? request.Project : null;
             var top = new DockPanel();
             var close = IconButton("M 0 0 L 9 9 M 9 0 L 0 9", "Cancel");
             close.Click += (s, e) => Dismissed();
@@ -72,7 +63,7 @@ namespace Hush
             DockPanel.SetDock(minimize, Dock.Right);
             top.Children.Add(close);
             top.Children.Add(minimize);
-            asking = new TextBlock { FontFamily = Plain, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            asking = new TextBlock { FontFamily = Plain, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             top.Children.Add(asking);
             all.Children.Add(top);
 
@@ -84,9 +75,13 @@ namespace Hush
             });
 
             var list = new StackPanel();
+            // Values that hush would print are neither kept nor offered: the agent sees those.
+            bool keeps = request.Mode < Mode.Get;
+            var kept = keeps ? Vault.All() : new List<Vault.Entry>();
             foreach (var key in request.Keys)
             {
-                var field = new Field(this, key, request.Mode >= Mode.Demo ? null : Native.SavedSecret(key.Name));
+                var field = new Field(this, key, keeps ? Vault.Find(project, key.Name) : null,
+                    kept.FirstOrDefault(e => e.Name == key.Name && !string.Equals(e.Project, project, StringComparison.OrdinalIgnoreCase)));
                 fields.Add(field);
                 list.Children.Add(field.View);
             }
@@ -97,6 +92,7 @@ namespace Hush
             switch (request.Mode)
             {
                 case Mode.Run: where = "Goes to: " + string.Join(" ", request.Command.Select(Output.QuoteArgument)); break;
+                case Mode.Cloudflare: where = "Goes to: " + request.Destination; break;
                 case Mode.Write: where = "Saved in: " + request.File; break;
                 case Mode.Get: where = who + " will see what you type"; break;
                 default: where = "Just a demo. Nothing you type is kept."; folder = ""; break;
@@ -111,7 +107,7 @@ namespace Hush
             {
                 Button swap = null;
                 Action offer = () => { who = "A " + request.Character; Listening = true; ((TextBlock)swap.Content).Text = request.Character == "dog" ? "Send the raccoon" : "Send the dog"; };
-                swap = LinkButton("", () => { Swapped(); offer(); });
+                swap = Look.Link("", () => { Swapped(); offer(); });
                 offer();
                 DockPanel.SetDock(swap, Dock.Right);
                 middle.Children.Add(swap);
@@ -120,53 +116,32 @@ namespace Hush
             all.Children.Add(middle);
 
             var bottom = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
-            give = new Button { Content = "Hand it over", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(14, 7, 14, 8), Cursor = Cursors.Hand, Template = Flat(3) };
+            give = new Button { Content = "Hand it over", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(14, 7, 14, 8), Cursor = Cursors.Hand, Template = Look.Flat(3) };
             give.Click += (s, e) => Submit();
             DockPanel.SetDock(give, Dock.Right);
             bottom.Children.Add(give);
             remember = new CheckBox
             {
-                Content = "Remember on this PC", FontFamily = Plain, FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = "Keeps the values in Windows Credential Manager. Programs you run can read them there.",
-                Visibility = request.Mode == Mode.Demo ? Visibility.Hidden : Visibility.Visible,
+                Content = new TextBlock { Text = "Keep for " + project, MaxWidth = 200, TextTrimming = TextTrimming.CharacterEllipsis }, FontFamily = Plain, FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Keeps the values in Windows Credential Manager and fills them in next time. Programs you run can read them there.",
+                Visibility = keeps || request.Mode == Mode.Welcome ? Visibility.Visible : Visibility.Hidden, IsChecked = keeps || request.Mode == Mode.Welcome,
             };
             bottom.Children.Add(remember);
             if (request.Mode == Mode.Welcome)
             {
                 remember.Content = "Add me to Claude Code";
                 remember.ToolTip = "Copies hush into the .claude folder of your user, so Claude Code asks for keys this way.";
-                remember.IsChecked = true;
             }
+            AutomationProperties.SetName(remember, request.Mode == Mode.Welcome ? "Add me to Claude Code" : "Keep");
             all.Children.Add(bottom);
             Refresh();
-        }
-
-        /// A button with no chrome of its own, only the colors it is given.
-        static ControlTemplate Flat(double radius)
-        {
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-            border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-            return new ControlTemplate(typeof(Button)) { VisualTree = border };
         }
 
         Button IconButton(string drawing, string name)
         {
             var icon = new System.Windows.Shapes.Path { Data = Geometry.Parse(drawing), Stroke = muted, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-            var button = new Button { Content = icon, ToolTip = name, Padding = new Thickness(7), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Template = Flat(3), VerticalAlignment = VerticalAlignment.Center };
+            var button = new Button { Content = icon, ToolTip = name, Padding = new Thickness(7), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Template = Look.Flat(3), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(button, name);
-            return button;
-        }
-
-        Button LinkButton(string text, Action click)
-        {
-            var words = new TextBlock { Text = text, FontFamily = Plain, FontSize = 12, Foreground = accent, TextDecorations = TextDecorations.Underline };
-            var button = new Button { Content = words, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Focusable = false, Template = Flat(3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            button.Click += (s, e) => click();
             return button;
         }
 
@@ -177,8 +152,8 @@ namespace Hush
             var all = new StackPanel();
             all.Children.Add(new TextBlock { Text = title, FontFamily = Hand, FontSize = 22, Foreground = ink });
             all.Children.Add(new TextBlock { Text = text, FontFamily = Plain, FontSize = 14, LineHeight = 21, Foreground = ink, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 16) });
-            var done = new Button { Content = "Got it", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(18, 7, 18, 8), Background = ink, Foreground = paper, Cursor = Cursors.Hand, Template = Flat(3), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
-            done.Click += (s, e) => Submitted();
+            var done = Look.Solid("Got it", () => Submitted());
+            done.IsDefault = true;
             all.Children.Add(done);
             Child = all;
             done.Focus();
@@ -193,7 +168,8 @@ namespace Hush
             give.BorderThickness = new Thickness(1);
         }
 
-        public void FocusFirst() { fields[0].Focus(); }
+        /// Kept values are only waiting for Enter, so start at the first one that is missing.
+        public void FocusFirst() { (fields.FirstOrDefault(f => f.Value == "") ?? fields[0]).Focus(); }
 
         /// Enter: on to the next empty field, or done when there is none.
         void Submit()
@@ -224,6 +200,8 @@ namespace Hush
             readonly System.Windows.Documents.Run hint;
             readonly KeySpec key;
             readonly Known.Service service;
+            /// Still the value kept from before. Typing replaces it as a whole.
+            bool untouched;
 
             const string Eye = "M 0 6 C 4 0 12 0 16 6 C 12 12 4 12 0 6 Z M 6 6 A 2 2 0 1 1 10 6 A 2 2 0 1 1 6 6 Z";
             const string EyeShut = Eye + " M 2 12 L 14 0";
@@ -233,20 +211,20 @@ namespace Hush
             public bool HasFocus { get { return hidden.IsKeyboardFocused || shown.IsKeyboardFocused; } }
             public string Value { get { return Revealed ? shown.Text : hidden.Password; } }
 
-            public Field(Note note, KeySpec key, string saved)
+            public Field(Note note, KeySpec key, string kept, Vault.Entry elsewhere)
             {
                 this.note = note;
                 this.key = key;
                 Name = key.Name;
                 service = Known.Find(key.Name);
-                var title = new TextBlock { FontFamily = Code, FontSize = 12.5, Foreground = note.ink, TextWrapping = TextWrapping.Wrap };
+                var title = new TextBlock { FontFamily = Code, FontSize = 12.5, Foreground = ink, TextWrapping = TextWrapping.Wrap };
                 title.Inlines.Add(new System.Windows.Documents.Run(key.Name) { FontWeight = FontWeights.Bold });
                 hint = new System.Windows.Documents.Run { FontFamily = Plain };
                 title.Inlines.Add(hint);
                 var top = new DockPanel();
                 if (service != null)
                 {
-                    var get = note.LinkButton("Get a key", () => { note.Fetching(); Browse(service.Page); });
+                    var get = Look.Link("Get a key", () => { note.Fetching(); Browse(service.Page); });
                     get.ToolTip = service.Page;
                     get.VerticalAlignment = VerticalAlignment.Top;
                     AutomationProperties.SetName(get, "Get a key for " + key.Name);
@@ -255,24 +233,25 @@ namespace Hush
                 }
                 top.Children.Add(title);
                 View.Children.Add(top);
-                Advise();
 
-                hidden = new PasswordBox { PasswordChar = '\u25CF', CaretBrush = note.accent };
-                shown = new TextBox { Visibility = Visibility.Collapsed, CaretBrush = note.accent };
+                hidden = new PasswordBox { PasswordChar = '\u25CF', CaretBrush = accent };
+                shown = new TextBox { Visibility = Visibility.Collapsed, CaretBrush = accent };
                 foreach (Control box in new Control[] { hidden, shown })
                 {
                     box.Background = Brushes.Transparent;
-                    box.Foreground = note.accent;
+                    box.Foreground = accent;
                     box.BorderThickness = new Thickness(0);
                     box.FontFamily = Code;
                     box.FontSize = 14;
                     box.Padding = new Thickness(0, 5, 0, 5);
                     AutomationProperties.SetName(box, key.Name);
-                    box.GotKeyboardFocus += (s, e) => Mark();
+                    box.GotKeyboardFocus += (s, e) => { Mark(); if (untouched) hidden.SelectAll(); };
                     box.LostKeyboardFocus += (s, e) => Mark();
                     box.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; note.Submit(); } };
                     DataObject.AddPastingHandler(box, Paste);
                 }
+                if (kept != null) { hidden.Password = OneLine(kept); untouched = true; }
+                Advise();
                 hidden.PasswordChanged += (s, e) => Changed();
                 shown.TextChanged += (s, e) => Changed();
 
@@ -281,10 +260,10 @@ namespace Hush
                 eye.Click += (s, e) => Reveal(!Revealed);
                 DockPanel.SetDock(eye, Dock.Right);
                 row.Children.Add(eye);
-                if (saved != null)
+                if (kept == null && elsewhere != null)
                 {
-                    var use = note.IconButton(Key, "Use the remembered value");
-                    use.Click += (s, e) => { Set(saved.Replace("\r\n", "\n").Replace('\n', '\u21B5')); Focus(); };
+                    var use = note.IconButton(Key, "Use the one from " + elsewhere.Project);
+                    use.Click += (s, e) => { Set(OneLine(Vault.Find(elsewhere.Project, elsewhere.Name) ?? "")); Focus(); };
                     DockPanel.SetDock(use, Dock.Right);
                     row.Children.Add(use);
                 }
@@ -292,7 +271,7 @@ namespace Hush
                 boxes.Children.Add(hidden);
                 boxes.Children.Add(shown);
                 row.Children.Add(boxes);
-                underline = new Border { BorderThickness = new Thickness(0, 0, 0, 2), BorderBrush = note.line, Child = row };
+                underline = new Border { BorderThickness = new Thickness(0, 0, 0, 2), BorderBrush = line, Child = row };
                 View.Children.Add(underline);
             }
 
@@ -303,17 +282,17 @@ namespace Hush
                 catch (System.ComponentModel.Win32Exception) { }
             }
 
-            void Changed() { if (note.give == null) return; Advise(); note.Refresh(); note.Typed(); }
+            void Changed() { if (note.give == null) return; untouched = false; Advise(); note.Refresh(); note.Typed(); }
 
             /// The hint from the agent, or a word of doubt when this looks like some other key. It never blocks.
             void Advise()
             {
                 bool fits = hidden == null || Known.Fits(service, Value);
-                hint.Text = !fits ? "  usually starts with " + service.Starts[0] : key.Hint == "" ? "" : "  " + key.Hint;
-                hint.Foreground = fits ? note.muted : note.accent;
+                hint.Text = !fits ? "  usually starts with " + service.Starts[0] : untouched ? "  kept from before" : key.Hint == "" ? "" : "  " + key.Hint;
+                hint.Foreground = fits ? muted : accent;
             }
 
-            void Mark() { underline.BorderBrush = HasFocus ? note.accent : note.line; if (note.Looked != null) note.Looked(); }
+            void Mark() { underline.BorderBrush = HasFocus ? accent : line; if (note.Looked != null) note.Looked(); }
 
             /// Keeps every line of a pasted key file. The boxes alone would drop all but the first.
             void Paste(object sender, DataObjectPastingEventArgs e)
@@ -323,6 +302,7 @@ namespace Hush
                 e.DataObject = new DataObject(DataFormats.UnicodeText, text.Trim().Replace("\r\n", "\n").Replace('\n', '\u21B5'));
             }
 
+            static string OneLine(string value) { return value.Replace("\r\n", "\n").Replace('\n', '\u21B5'); }
             void Set(string value) { if (Revealed) shown.Text = value; else hidden.Password = value; }
             public void Clear() { hidden.Clear(); shown.Clear(); }
 

@@ -17,6 +17,9 @@ namespace Hush
             }
         }
 
+        /// Whether this is the installed copy, not a downloaded one.
+        public static bool Running { get { return string.Equals(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), Path.GetFullPath(Folder), StringComparison.OrdinalIgnoreCase); } }
+
         static string Choice { get { return Path.Combine(Folder, "character.txt"); } }
 
         /// The one chosen when installing. A missing or edited file must not stop the note from opening.
@@ -40,6 +43,21 @@ namespace Hush
                 using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
                 using (var to = File.Create(Path.Combine(Folder, name))) from.CopyTo(to);
             File.WriteAllText(Choice, character);
+            AddToStartMenu(there);
+        }
+
+        /// "Hush keys" in the Start menu. Windows makes shortcuts only through its script object.
+        static void AddToStartMenu(string program)
+        {
+            var kind = Type.GetTypeFromProgID("WScript.Shell");
+            if (kind == null) return;
+            object shell = Activator.CreateInstance(kind);
+            object link = kind.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Hush keys.lnk") });
+            Action<string, string> set = (name, value) => link.GetType().InvokeMember(name, BindingFlags.SetProperty, null, link, new object[] { value });
+            set("TargetPath", program);
+            set("Arguments", "keys");
+            set("Description", "The API keys hush keeps for your projects");
+            link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
         }
     }
 }

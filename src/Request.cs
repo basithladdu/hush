@@ -13,7 +13,8 @@ namespace Hush
         public string Hint;
     }
 
-    enum Mode { Run, Write, Get, Demo, Welcome, Install }
+    /// The order matters: up to Write values may be kept, from Demo on nothing is real.
+    enum Mode { Run, Cloudflare, Write, Get, Demo, Welcome, Install }
 
     /// A message for the person at the command line, and the exit status that goes with it.
     sealed class ExitException : Exception
@@ -30,6 +31,11 @@ namespace Hush
         public string File;
         public string Format = "env";
         public string Reason;
+        /// Kept keys belong to a project.
+        public string Project;
+        /// For Cloudflare: Pages instead of Workers, and what the note says about it.
+        public bool Pages;
+        public string Destination;
         public string Character;
         public double? Timeout;
 
@@ -42,6 +48,10 @@ namespace Hush
       Run COMMAND with the values set as environment variables.
       hush never prints the values. Use this from agents.
 
+  hush cloudflare KEY... [--pages] [options] [-- WRANGLER OPTIONS]
+      Set the values as secrets of the Cloudflare Worker in this folder, with
+      your own wrangler. Options such as --name or --env go after the --.
+
   hush write FILE KEY... [options]
       Merge the values into a dotenv FILE that only you can read.
 
@@ -50,6 +60,15 @@ namespace Hush
 
   hush demo [--character NAME]
       Show the pop-up. Whatever you type is thrown away.
+
+  hush keys
+      Open the window with the kept keys: add, replace or delete them.
+
+  hush list
+      Print project and name of each kept key, never a value.
+
+  hush hooks
+      Print the Claude Code settings that make every session ask this way.
 
   hush install [--character NAME]
       Add hush to Claude Code for this user, so it asks this way by itself,
@@ -60,6 +79,8 @@ A KEY may carry a hint after a colon:
 
 Options:
   --reason TEXT       Why the values are needed, shown on the note
+  --project NAME      Whose kept keys to use. Defaults to the git repository
+                      or folder you are in.
   --timeout SECONDS   Give up with exit status 124 if nobody answers
   --character NAME    raccoon, dog or none. Defaults to HUSH_CHARACTER,
                       then the one you installed with, then raccoon.
@@ -103,6 +124,11 @@ For run, the exit status is the command's own.
                 switch (arg)
                 {
                     case "--reason": request.Reason = value(); break;
+                    case "--pages": request.Pages = true; break;
+                    case "--project":
+                        request.Project = value().Trim();
+                        if (request.Project == "" || request.Project.Contains("/")) throw Bad("a project name has no slash and is not empty");
+                        break;
                     case "--character": character = value(); break;
                     case "--format":
                         request.Format = value();
@@ -131,6 +157,12 @@ For run, the exit status is the command's own.
                     request.Mode = Mode.Run;
                     if (request.Command.Length == 0) throw Bad("run needs a command after --");
                     break;
+                case "cloudflare":
+                    request.Mode = Mode.Cloudflare;
+                    var wrangler = request.Command;
+                    request.Destination = Wrangler.Describe(wrangler, request.Pages);
+                    request.Command = Wrangler.Command(wrangler, request.Pages);
+                    break;
                 case "write":
                     request.Mode = Mode.Write;
                     if (positionals.Count == 0) throw Bad("write needs a FILE");
@@ -157,9 +189,11 @@ For run, the exit status is the command's own.
                 default:
                     throw Bad("unknown command " + argv[0] + "\n\n" + Usage);
             }
-            if (request.Mode != Mode.Run && dash >= 0) throw Bad(argv[0] + " does not take a command");
+            if (request.Pages && request.Mode != Mode.Cloudflare) throw Bad("--pages is for cloudflare");
+            if (request.Mode > Mode.Cloudflare && dash >= 0) throw Bad(argv[0] + " does not take a command");
             if (positionals.Count == 0) throw Bad("name at least one KEY");
 
+            request.Project = request.Project ?? Vault.ProjectOf(Directory.GetCurrentDirectory());
             request.Keys = positionals.Select(spec =>
             {
                 var parts = spec.Split(new[] { ':' }, 2);

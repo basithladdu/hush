@@ -14,7 +14,8 @@ $script:failed = 0
 function Check($name, $ok, $detail) {
     if ($ok) { Write-Host "ok    $name" } else { $script:failed++; Write-Host "FAIL  $name   $detail" }
 }
-function Start-Hush($arguments) {
+function Start-Hush($arguments, [switch]$Kept) {
+    if (-not $Kept) { Forget }
     $info = New-Object Diagnostics.ProcessStartInfo $Exe, $arguments
     $info.UseShellExecute = $false; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = [Text.Encoding]::UTF8
@@ -24,6 +25,8 @@ function Start-Hush($arguments) {
     $p | Add-Member Err $p.StandardError.ReadToEndAsync()
     $p
 }
+# Keys kept by an earlier check would come back filled in.
+function Forget { foreach ($line in & $Exe list) { $project, $name = $line -split "`t"; cmdkey "/delete:hush:$project/$name" | Out-Null } }
 function Find($p, $name, $type) {
     $byId = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id
     $byName = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $name
@@ -134,14 +137,96 @@ Check 'write leaves an old Windows encoding alone and no part of the old value' 
 [Windows.Forms.Clipboard]::SetText("-----BEGIN-----`r`nabc`r`n-----END-----`r`n")
 $p = Start-Hush 'get HUSH_PEM --format json'
 Open $p 'HUSH_PEM'; Press '^v'; Click $p 'Show'; Start-Sleep -Milliseconds 600; Shot 'revealed'
-(Wait-Find $p 'Remember on this PC' 'CheckBox').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
 Click $p 'Hand it over'; End $p
 $pem = "-----BEGIN-----`nabc`n-----END-----"
 Check 'a pasted key file keeps every line' (($p.Out.Result | ConvertFrom-Json).HUSH_PEM -eq $pem) $p.Out.Result
-$p = Start-Hush 'get HUSH_PEM --format json --character dog'
-Open $p 'HUSH_PEM'; Click $p 'Use the remembered value'; Shot 'remembered-dog'; Press '{ENTER}'; End $p
-Check 'a remembered value comes back' (($p.Out.Result | ConvertFrom-Json).HUSH_PEM -eq $pem) $p.Out.Result
-cmdkey /delete:hush:HUSH_PEM | Out-Null
+# keys are kept per project, come back filled in, and wait for Enter
+Check 'printed values are never kept' (-not (& $Exe list)) (& $Exe list)
+[IO.File]::WriteAllText("$work\len.ps1", '[Console]::Out.Write($env:HUSH_PEM.Replace("`n", "|") + " " + $env:HUSH_B)')
+$run = 'run HUSH_PEM HUSH_B --project one --character dog -- powershell -NoProfile -File len.ps1'
+$p = Start-Hush $run
+Open $p 'HUSH_PEM'; Press '^v{ENTER}'; Press 'bee{ENTER}'; End $p
+$list = (& $Exe list) -join ','
+Check 'both keys are kept' ($list -eq "one`tHUSH_B,one`tHUSH_PEM") $list
+$p = Start-Hush $run -Kept
+Open $p 'HUSH_PEM'; Shot 'kept-dog'; Press '{ENTER}'; End $p
+Check 'Enter alone hands over kept keys, every line of them' ($p.Out.Result -eq '-----BEGIN-----|abc|-----END----- bee') $p.Out.Result
+$p = Start-Hush $run -Kept
+Open $p 'HUSH_B'; Press 'new{ENTER}'; End $p
+Check 'typing replaces a kept key' ($p.Out.Result -eq '-----BEGIN-----|abc|-----END----- new') $p.Out.Result
+$p = Start-Hush $run.Replace('one', 'two') -Kept
+Open $p 'HUSH_PEM'; Click $p 'Use the one from one'; Open $p 'HUSH_B'; Press 'x'; Shot 'other-project'
+(Wait-Find $p 'Keep' 'CheckBox').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+Press '{ENTER}'; End $p
+$list = (& $Exe list) -join ','
+Check 'another project is offered the key, and keeps nothing when told not to' ($p.Out.Result -eq '-----BEGIN-----|abc|-----END----- x' -and $list -notmatch 'two') "$($p.Out.Result) $list"
+$p = Start-Hush 'get HUSH_B --project one' -Kept
+Open $p 'HUSH_B'; Press 'typed{ENTER}'; End $p
+Check 'a kept key is never offered to be printed' ($p.Out.Result -eq "HUSH_B=`"typed`"`n") $p.Out.Result
+
+# Cloudflare: the real wrangler, talking to a stand-in for Cloudflare
+New-Item -ItemType Directory "$work\site\src" | Out-Null
+[IO.File]::WriteAllText("$work\site\wrangler.toml", "name = `"my-worker`"`ncompatibility_date = `"2026-01-01`"`n")
+[IO.File]::WriteAllText("$work\site\api.js", 'const fs=require("fs");require("http").createServer((q,r)=>{let b="";q.on("data",d=>b+=d);q.on("end",()=>{fs.appendFileSync("api.log",q.method+" "+q.url+" "+b+"\n");r.setHeader("content-type","application/json");r.end(JSON.stringify({success:true,errors:[],messages:[],result:q.method=="GET"?{bindings:[]}:{}}))})}).listen(8799)')
+Push-Location "$work\site"; cmd /c "npm init -y >nul 2>&1 & npm install --ignore-scripts wrangler@4.177.0 >nul 2>&1"; Pop-Location
+$api = Start-Process node 'api.js' -WorkingDirectory "$work\site" -PassThru -WindowStyle Hidden
+$env:CLOUDFLARE_API_BASE_URL = 'http://127.0.0.1:8799'; $env:CLOUDFLARE_API_TOKEN = 'pretend'; $env:CLOUDFLARE_ACCOUNT_ID = 'pretend'; $env:WRANGLER_SEND_METRICS = 'false'
+$root = $work; $work = "$root\site"
+chcp 65001 | Out-Null
+$p = Start-Hush 'cloudflare HUSH_A HUSH_B --reason "Let the site send email"'
+Open $p 'HUSH_A'; Shot 'cloudflare'; Press 'sk-secret-123{ENTER}'; Press 'two{ENTER}'; End $p 90
+$work = $root
+$log = [IO.File]::ReadAllText("$work\site\api.log")
+Check 'cloudflare gets both secrets for the right Worker' ($p.ExitCode -eq 0 -and $log -match 'my-worker' -and $log -match 'sk-secret-123' -and $log -match '"two"') "$($p.ExitCode) $($p.Out.Result) $($p.Err.Result) $log"
+Check 'and nobody else sees them' (-not ($p.Out.Result + $p.Err.Result).Contains('sk-secret')) $p.Out.Result
+Stop-Process -Id $api.Id -Force
+Remove-Item Env:CLOUDFLARE_API_BASE_URL, Env:CLOUDFLARE_API_TOKEN, Env:CLOUDFLARE_ACCOUNT_ID, Env:WRANGLER_SEND_METRICS
+
+# two agents ask at once: one note after the other
+$p = Start-Hush 'get HUSH_A'; [void](Wait-Find $p 'HUSH_A' 'Edit')
+$q = Start-Hush 'get HUSH_B'; Start-Sleep 3
+Check 'the second note waits for the first' ($null -eq (Find $q 'HUSH_B' 'Edit') -and -not $q.HasExited)
+Open $p 'HUSH_A'; Press '1{ENTER}'; End $p; Open $q 'HUSH_B'; Press '2{ENTER}'; End $q
+Check 'and then gets its turn' ($p.Out.Result -match '1' -and $q.Out.Result -match '2') "$($p.Out.Result) $($q.Out.Result)"
+
+# the window of kept keys
+Forget
+$p = Start-Process $Exe 'keys' -PassThru; $null = $p.Handle
+[void](Wait-Find $p 'Project' 'Edit'); Start-Sleep 1; [void][U]::SetForegroundWindow($p.MainWindowHandle)
+(Wait-Find $p 'Project' 'Edit').SetFocus(); Press 'shop'; Press '{TAB}HUSH_C'; Press '{TAB}see{ENTER}'
+[Windows.Forms.Clipboard]::SetText("# mine`r`nHUSH_D=`"d d`" # note`r`nexport HUSH_E=e#e`r`nEMPTY=`r`n")
+Click $p 'Add a copied .env'; Start-Sleep -Milliseconds 500; Shot 'keys'
+$list = (& $Exe list) -join ','
+Check 'the window keeps one key and a whole .env' ($list -eq "shop`tHUSH_C,shop`tHUSH_D,shop`tHUSH_E") $list
+Click $p 'Delete HUSH_C of shop'; $still = (& $Exe list) -join ','; Click $p 'Delete HUSH_C of shop'
+Check 'it deletes a key only when asked twice' ($still -match 'HUSH_C' -and ((& $Exe list) -join ',') -notmatch 'HUSH_C') $still
+[void]$p.CloseMainWindow(); End $p
+$p = Start-Hush 'run HUSH_D HUSH_E --project shop -- cmd /c "echo %HUSH_D%-%HUSH_E%"' -Kept
+Open $p 'HUSH_D'; Press '{ENTER}'; End $p
+Check 'and those keys work' ($p.Out.Result.Trim() -eq 'd d-e#e') $p.Out.Result
+Forget
+
+# the guard in Claude Code
+function Hook($call) {
+    $json = $call | ConvertTo-Json -Compress -Depth 9
+    $out = $json | & $Exe hook
+    if ($out) { $out | ConvertFrom-Json }
+}
+$r = Hook @{ hook_event_name = 'SessionStart'; source = 'startup' }
+Check 'every session is told about hush' ($r.hookSpecificOutput.additionalContext -match 'hush.exe" run')
+foreach ($bad in 'npx wrangler secret put API_KEY', 'cd x && wrangler secret put A --env b', 'gh secret set TOKEN', 'vercel env add KEY production', '$k = Read-Host "Paste the key" -AsSecureString', 'read -rsp "Key: " K') {
+    Check "turned back: $bad" ((Hook @{ hook_event_name = 'PreToolUse'; tool_name = 'Bash'; tool_input = @{ command = $bad } }).hookSpecificOutput.permissionDecision -eq 'deny')
+}
+foreach ($good in 'npm test', 'wrangler deploy', 'echo x | npx wrangler secret put A', 'wrangler secret list', 'gh secret set A --body "$A"', 'read -r line', '"C:/x/hush.exe" run A -- bash -c "wrangler secret put A"') {
+    Check "left alone: $good" ($null -eq (Hook @{ hook_event_name = 'PreToolUse'; tool_name = 'Bash'; tool_input = @{ command = $good } }))
+}
+Check 'a question for a key is turned back' ((Hook @{ hook_event_name = 'PreToolUse'; tool_name = 'AskUserQuestion'; tool_input = @{ questions = @(@{ question = 'Can you paste your Stripe API key?'; options = @() }) } }).hookSpecificOutput.permissionDecision -eq 'deny')
+Check 'asking in the chat is turned back' ((Hook @{ hook_event_name = 'Stop'; stop_hook_active = $false; last_assistant_message = 'Please paste your Resend API key here.' }).decision -eq 'block')
+Check 'but only once' ($null -eq (Hook @{ hook_event_name = 'Stop'; stop_hook_active = $true; last_assistant_message = 'Please paste your Resend API key here.' }))
+Check 'other messages pass' ($null -eq (Hook @{ hook_event_name = 'Stop'; stop_hook_active = $false; last_assistant_message = 'Done. The tests pass and the API key is read from the environment.' }))
+Check 'nonsense does no harm' ($null -eq ('nonsense' | & $Exe hook 2>$null) -and $LASTEXITCODE -eq 0)
+$settings = (& $Exe hooks) -join "`n" | ConvertFrom-Json
+Check 'the settings point at this program' ($settings.hooks.PreToolUse[0].hooks[0].command -eq $Exe.Replace('\', '/') -and $settings.hooks.PreToolUse[0].hooks[0].args[0] -eq 'hook') $settings
 
 # stopping hush stops the command
 $p = Start-Hush 'run HUSH_A -- ping -n 60 127.0.0.1'
@@ -214,6 +299,10 @@ $p = Start-Hush 'demo'; Open $p 'OPENAI_API_KEY'; Shot 'chosen'; Press '{ESC}'; 
 $p = Start-Process $Exe -PassThru; $null = $p.Handle
 Open $p 'ANY_KEY'; Press '{ESC}'; End $p
 Check 'a double-click can be canceled' ($p.ExitCode -eq 1) $p.ExitCode
+Check 'the kept keys are in the Start menu' (Test-Path "$([Environment]::GetFolderPath('Programs'))\Hush keys.lnk")
+$p = Start-Process "$env:CLAUDE_CONFIG_DIR\skills\hush\hush.exe" -PassThru; $null = $p.Handle
+[void](Wait-Find $p 'Project' 'Edit'); [void]$p.CloseMainWindow(); End $p
+Check 'the installed copy opens the kept keys' ($p.ExitCode -eq 0)
 Remove-Item Env:CLAUDE_CONFIG_DIR
 
 # a wrong key gets a word of doubt, and still goes through; a link leads to the right page

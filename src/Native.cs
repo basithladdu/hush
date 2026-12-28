@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace Hush
 {
@@ -110,43 +108,6 @@ namespace Hush
                 if (KnownAgents.TryGetValue(System.IO.Path.GetFileNameWithoutExtension(entry.File).ToLowerInvariant(), out agent)) return agent;
             }
             return "An agent";
-        }
-
-        // Saved secrets, in Windows Credential Manager
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct CREDENTIAL
-        {
-            public int Flags, Type; public string TargetName, Comment; public long LastWritten;
-            public int BlobSize; public IntPtr Blob; public int Persist, AttributeCount; public IntPtr Attributes; public string Alias, UserName;
-        }
-        [DllImport("advapi32.dll", EntryPoint = "CredWriteW", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CredWrite(ref CREDENTIAL credential, int flags);
-        [DllImport("advapi32.dll", EntryPoint = "CredReadW", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CredRead(string target, int type, int flags, out IntPtr credential);
-        [DllImport("advapi32.dll")] static extern void CredFree(IntPtr credential);
-
-        public static void SaveSecret(string name, string value)
-        {
-            var bytes = Encoding.Unicode.GetBytes(value);
-            IntPtr blob = Marshal.AllocHGlobal(bytes.Length);
-            try
-            {
-                Marshal.Copy(bytes, 0, blob, bytes.Length);
-                var credential = new CREDENTIAL { Type = 1, TargetName = "hush:" + name, UserName = name, Blob = blob, BlobSize = bytes.Length, Persist = 2 };
-                if (!CredWrite(ref credential, 0)) throw new Win32Exception();
-            }
-            finally { Marshal.FreeHGlobal(blob); }
-        }
-
-        public static string SavedSecret(string name)
-        {
-            IntPtr found;
-            if (!CredRead("hush:" + name, 1, 0, out found)) return null;
-            try
-            {
-                var credential = (CREDENTIAL)Marshal.PtrToStructure(found, typeof(CREDENTIAL));
-                return Marshal.PtrToStringUni(credential.Blob, credential.BlobSize / 2);
-            }
-            finally { CredFree(found); }
         }
 
         // Stopping hush stops the command it started
