@@ -17,8 +17,8 @@ namespace Hush
             }
         }
 
-        /// Whether this is the installed copy, not a downloaded one.
-        public static bool Running { get { return string.Equals(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), Path.GetFullPath(Folder), StringComparison.OrdinalIgnoreCase); } }
+        /// Whether this is the installed copy, not a downloaded one: only that one lies next to the choice of character.
+        public static bool Running { get { return File.Exists(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "character.txt")); } }
 
         static string Choice { get { return Path.Combine(Folder, "character.txt"); } }
 
