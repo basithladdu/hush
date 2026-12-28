@@ -38,6 +38,7 @@ namespace Hush
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DispatcherTimer ticker = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(10) };
         IntPtr shade;
+        Native.RECT screen;
         double noteTop, noteHeight;
 
         sealed class Spring
@@ -79,6 +80,8 @@ namespace Hush
             note.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
 
             note.Swapped += Swap;
+            // Off to the right, so the page where the key is made can be read.
+            note.Fetching += () => Native.MoveTo(new WindowInteropHelper(this).Handle, screen.Right - (int)((Wide - (Wide - NoteWidth) / 2 + 24) * VisualTreeHelper.GetDpi(this).DpiScaleX), screen.Top);
             note.SizeChanged += (s, e) => shadow.Height = e.NewSize.Height;
             Content = stage;
             stage.Children.Add(rope);
@@ -131,7 +134,7 @@ namespace Hush
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
-            var screen = Native.ScreenWithMouse();
+            screen = Native.ScreenWithMouse();
             shade = Native.CreateShade(screen);
             IntPtr window = new WindowInteropHelper(this).Handle;
             // Move first, so the window takes on that screen's scaling before anything is measured.

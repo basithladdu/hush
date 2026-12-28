@@ -16,7 +16,7 @@ namespace Hush
     /// The paper note: who asks, why, one hidden field per key, and where the values go.
     sealed class Note : Border
     {
-        public event Action Submitted, Dismissed, Minimized, Typed, Looked, Swapped;
+        public event Action Submitted, Dismissed, Minimized, Typed, Looked, Swapped, Fetching;
 
         public static readonly FontFamily Hand = new FontFamily("Segoe Print, Segoe UI");
         static readonly FontFamily Plain = new FontFamily("Segoe UI"), Code = new FontFamily("Cascadia Mono, Consolas");
@@ -246,7 +246,7 @@ namespace Hush
                 var top = new DockPanel();
                 if (service != null)
                 {
-                    var get = note.LinkButton("Get a key", () => System.Diagnostics.Process.Start(service.Page));
+                    var get = note.LinkButton("Get a key", () => { note.Fetching(); System.Diagnostics.Process.Start(service.Page); });
                     get.ToolTip = service.Page;
                     get.VerticalAlignment = VerticalAlignment.Top;
                     AutomationProperties.SetName(get, "Get a key for " + key.Name);
