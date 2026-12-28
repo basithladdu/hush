@@ -12,6 +12,8 @@
       <path d="M 40 106 C 46 114 62 114 70 104 L 66 130 L 44 130 Z" fill="#C79A5B"/>
       <path d="M 42 129 L 68 129" stroke="#6E4A20" stroke-width="7" stroke-linecap="round"/>
       <path d="M 20 170 A 11 11 0 1 1 20 170.1 Z M 34 176 L 58 188 M 50 184 L 46 193 M 57 187.500 L 53 197" stroke="#6E4A20" stroke-width="5" stroke-linecap="round"/>
+      <path d="M 68 206 L 92 200 L 98 224 L 74 230 Z" fill="#DDB67C"/>
+      <path d="M 68 206 L 92 200 L 98 224 L 74 230 Z" stroke="#6E4A20" stroke-width="2.500" stroke-dasharray="5 4"/>
     </g>
     <g id="body">
       <path d="M 104 312 L 104 346 M 176 312 L 176 346" stroke="#3A3E46" stroke-width="30" stroke-linecap="round"/>
@@ -39,11 +41,22 @@
           <path d="M 104 110.500 A 2.500 2.500 0 1 1 109 110.500 A 2.500 2.500 0 1 1 104 110.500 Z M 177 110.500 A 2.500 2.500 0 1 1 182 110.500 A 2.500 2.500 0 1 1 177 110.500 Z" fill="#FFFFFF"/>
         </g>
       </g>
+      <g id="happy">
+        <path d="M 90 119 C 95 103 111 103 116 119 M 164 119 C 169 103 185 103 190 119" stroke="#FFFFFF" stroke-width="5.500" stroke-linecap="round"/>
+        <path d="M 126 151 C 134 155 146 155 154 151 C 154 168 126 168 126 151 Z" fill="#8E2F2A"/>
+        <path d="M 132 160 C 136 156 144 156 148 160 C 145 164.500 135 164.500 132 160 Z" fill="#E8788A"/>
+        <path d="M 84 150 A 9 6 0 1 1 102 150 A 9 6 0 1 1 84 150 Z M 178 150 A 9 6 0 1 1 196 150 A 9 6 0 1 1 178 150 Z" fill="#F0BFB0"/>
+      </g>
       <path d="M 129 132 C 129 124 151 124 151 132 C 151 140 144 145 140 145 C 136 145 129 140 129 132 Z" fill="#15171C"/>
       <path d="M 140 145 L 140 151 M 126 152 C 130 159 137 158 140 151 C 143 158 150 159 154 152" stroke="#15171C" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 134 129 C 136 127 141 126.500 144 127.500" stroke="#6F757E" stroke-width="2.500" stroke-linecap="round"/>
+      <path d="M 104 146 C 90 145 76 148 62 154 M 105 152 C 92 154 82 159 72 166 M 176 146 C 190 145 204 148 218 154 M 175 152 C 188 154 198 159 208 166" stroke="#8A8F97" stroke-width="1.600" stroke-linecap="round"/>
       <path d="M 84 60 C 90 26 118 12 140 12 C 162 12 190 26 196 60 C 176 48 104 48 84 60 Z" fill="#D1483B"/>
+      <path d="M 100 46 C 106 32 116 24 126 20" stroke="#E57A6D" stroke-width="6" stroke-linecap="round"/>
+      <path d="M 160 18 C 172 25 180 36 184 50 M 148 14 C 153 24 156 36 157 48" stroke="#A93428" stroke-width="3" stroke-linecap="round"/>
       <path d="M 82 64 C 102 48 178 48 198 64" stroke="#A93428" stroke-width="13" stroke-linecap="round"/>
       <path d="M 129 8 A 11 11 0 1 1 151 8 A 11 11 0 1 1 129 8 Z" fill="#F4EFE4"/>
+      <path d="M 134 14 C 138 17 144 16 147 12" stroke="#D3CBB9" stroke-width="2.500" stroke-linecap="round"/>
     </g>
   </g>
   <g id="front">

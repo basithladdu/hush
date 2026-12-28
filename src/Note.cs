@@ -16,16 +16,17 @@ namespace Hush
     /// The paper note: who asks, why, one hidden field per key, and where the values go.
     sealed class Note : Border
     {
-        public event Action Submitted, Dismissed, Minimized, Typed, Looked;
+        public event Action Submitted, Dismissed, Minimized, Typed, Looked, Swapped;
 
-        static readonly FontFamily Hand = new FontFamily("Segoe Print, Segoe UI"), Plain = new FontFamily("Segoe UI"), Code = new FontFamily("Cascadia Mono, Consolas");
+        public static readonly FontFamily Hand = new FontFamily("Segoe Print, Segoe UI");
+        static readonly FontFamily Plain = new FontFamily("Segoe UI"), Code = new FontFamily("Cascadia Mono, Consolas");
         readonly Brush paper, ink, muted, line, accent;
         readonly List<Field> fields = new List<Field>();
         readonly ScrollViewer scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly CheckBox remember;
         readonly Button give;
         readonly TextBlock asking;
-        readonly string who;
+        string who;
 
         public double FieldsHeight { set { scroller.MaxHeight = value; } }
         public bool Remember { get { return remember.IsChecked == true; } }
@@ -61,7 +62,7 @@ namespace Hush
             var all = new StackPanel();
             Child = all;
 
-            who = request.Mode == Mode.Welcome ? "A raccoon" : Native.Requester();
+            who = request.Mode == Mode.Welcome ? "A " + request.Character : Native.Requester();
             var top = new DockPanel();
             var close = IconButton("M 0 0 L 9 9 M 9 0 L 0 9", "Cancel");
             close.Click += (s, e) => Dismissed();
@@ -100,11 +101,23 @@ namespace Hush
                 case Mode.Get: where = who + " will see what you type"; break;
                 default: where = "Just a demo. Nothing you type is kept."; folder = ""; break;
             }
-            all.Children.Add(new TextBlock
+            var goes = new TextBlock
             {
                 Text = where.Replace('\n', ' '), ToolTip = where + folder, FontFamily = request.Mode == Mode.Run ? Code : Plain, FontSize = 12, Foreground = muted,
-                TextWrapping = TextWrapping.Wrap, MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 16, 0, 0),
-            });
+                TextWrapping = TextWrapping.Wrap, MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+            };
+            var middle = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
+            if (request.Mode == Mode.Welcome)
+            {
+                Button swap = null;
+                Action offer = () => { who = "A " + request.Character; Listening = true; ((TextBlock)swap.Content).Text = request.Character == "dog" ? "Send the raccoon" : "Send the dog"; };
+                swap = LinkButton("", () => { Swapped(); offer(); });
+                offer();
+                DockPanel.SetDock(swap, Dock.Right);
+                middle.Children.Add(swap);
+            }
+            middle.Children.Add(goes);
+            all.Children.Add(middle);
 
             var bottom = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
             give = new Button { Content = "Hand it over", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(14, 7, 14, 8), Cursor = Cursors.Hand, Template = Flat(3) };
@@ -149,6 +162,28 @@ namespace Hush
             return button;
         }
 
+        Button LinkButton(string text, Action click)
+        {
+            var words = new TextBlock { Text = text, FontFamily = Plain, FontSize = 12, Foreground = accent, TextDecorations = TextDecorations.Underline };
+            var button = new Button { Content = words, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Focusable = false, Template = Flat(3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            button.Click += (s, e) => click();
+            return button;
+        }
+
+        /// The end of the first run: the note says what happened and what to do next.
+        public void Tell(string title, string text)
+        {
+            fields.Clear();
+            var all = new StackPanel();
+            all.Children.Add(new TextBlock { Text = title, FontFamily = Hand, FontSize = 22, Foreground = ink });
+            all.Children.Add(new TextBlock { Text = text, FontFamily = Plain, FontSize = 14, LineHeight = 21, Foreground = ink, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 16) });
+            var done = new Button { Content = "Got it", FontFamily = Plain, FontSize = 13, FontWeight = FontWeights.SemiBold, Padding = new Thickness(18, 7, 18, 8), Background = ink, Foreground = paper, Cursor = Cursors.Hand, Template = Flat(3), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
+            done.Click += (s, e) => Submitted();
+            all.Children.Add(done);
+            Child = all;
+            done.Focus();
+        }
+
         void Refresh()
         {
             bool ready = fields.All(f => f.Value != "");
@@ -186,6 +221,9 @@ namespace Hush
             readonly TextBox shown;
             readonly Border underline;
             readonly Button eye;
+            readonly System.Windows.Documents.Run hint;
+            readonly KeySpec key;
+            readonly Known.Service service;
 
             const string Eye = "M 0 6 C 4 0 12 0 16 6 C 12 12 4 12 0 6 Z M 6 6 A 2 2 0 1 1 10 6 A 2 2 0 1 1 6 6 Z";
             const string EyeShut = Eye + " M 2 12 L 14 0";
@@ -198,11 +236,26 @@ namespace Hush
             public Field(Note note, KeySpec key, string saved)
             {
                 this.note = note;
+                this.key = key;
                 Name = key.Name;
+                service = Known.Find(key.Name);
                 var title = new TextBlock { FontFamily = Code, FontSize = 12.5, Foreground = note.ink, TextWrapping = TextWrapping.Wrap };
                 title.Inlines.Add(new System.Windows.Documents.Run(key.Name) { FontWeight = FontWeights.Bold });
-                if (key.Hint != "") title.Inlines.Add(new System.Windows.Documents.Run("  " + key.Hint) { Foreground = note.muted, FontFamily = Plain });
-                View.Children.Add(title);
+                hint = new System.Windows.Documents.Run { FontFamily = Plain };
+                title.Inlines.Add(hint);
+                var top = new DockPanel();
+                if (service != null)
+                {
+                    var get = note.LinkButton("Get a key", () => System.Diagnostics.Process.Start(service.Page));
+                    get.ToolTip = service.Page;
+                    get.VerticalAlignment = VerticalAlignment.Top;
+                    AutomationProperties.SetName(get, "Get a key for " + key.Name);
+                    DockPanel.SetDock(get, Dock.Right);
+                    top.Children.Add(get);
+                }
+                top.Children.Add(title);
+                View.Children.Add(top);
+                Advise();
 
                 hidden = new PasswordBox { PasswordChar = '\u25CF', CaretBrush = note.accent };
                 shown = new TextBox { Visibility = Visibility.Collapsed, CaretBrush = note.accent };
@@ -243,7 +296,15 @@ namespace Hush
                 View.Children.Add(underline);
             }
 
-            void Changed() { if (note.give == null) return; note.Refresh(); note.Typed(); }
+            void Changed() { if (note.give == null) return; Advise(); note.Refresh(); note.Typed(); }
+
+            /// The hint from the agent, or a word of doubt when this looks like some other key. It never blocks.
+            void Advise()
+            {
+                bool fits = hidden == null || Known.Fits(service, Value);
+                hint.Text = !fits ? "  usually starts with " + service.Starts[0] : key.Hint == "" ? "" : "  " + key.Hint;
+                hint.Foreground = fits ? note.muted : note.accent;
+            }
 
             void Mark() { underline.BorderBrush = HasFocus ? note.accent : note.line; if (note.Looked != null) note.Looked(); }
 

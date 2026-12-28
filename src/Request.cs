@@ -12,7 +12,7 @@ namespace Hush
         public string Hint;
     }
 
-    enum Mode { Run, Write, Get, Demo, Welcome }
+    enum Mode { Run, Write, Get, Demo, Welcome, Install }
 
     /// A message for the person at the command line, and the exit status that goes with it.
     sealed class ExitException : Exception
@@ -29,7 +29,7 @@ namespace Hush
         public string File;
         public string Format = "env";
         public string Reason;
-        public string Character = "raccoon";
+        public string Character;
         public double? Timeout;
 
         static readonly string[] Characters = { "raccoon", "dog", "none" };
@@ -50,8 +50,9 @@ namespace Hush
   hush demo [--character NAME]
       Show the pop-up. Whatever you type is thrown away.
 
-  hush install
-      Add hush to Claude Code for this user, so it asks this way by itself.
+  hush install [--character NAME]
+      Add hush to Claude Code for this user, so it asks this way by itself,
+      and keep the character you choose.
 
 A KEY may carry a hint after a colon:
   hush run ""STRIPE_KEY:Restricted key, test mode"" -- npm test
@@ -60,7 +61,7 @@ Options:
   --reason TEXT       Why the values are needed, shown on the note
   --timeout SECONDS   Give up with exit status 124 if nobody answers
   --character NAME    raccoon, dog or none. Defaults to HUSH_CHARACTER,
-                      then raccoon.
+                      then the one you installed with, then raccoon.
 
 Exit status: 0 provided, 1 canceled, 2 usage error, 124 timed out.
 For run, the exit status is the command's own.
@@ -71,6 +72,7 @@ For run, the exit status is the command's own.
         {
             var request = Parse(new[] { "demo", "ANY_KEY:type whatever you like", "--reason", "Hi! Try handing me a pretend key." });
             request.Mode = Mode.Welcome;
+            if (request.Character == "none") request.Character = "raccoon";
             return request;
         }
 
@@ -118,11 +120,9 @@ For run, the exit status is the command's own.
                         break;
                 }
             }
-            if (!string.IsNullOrEmpty(character))
-            {
-                if (!Characters.Contains(character)) throw Bad("unknown character " + character + "; use " + string.Join(", ", Characters));
-                request.Character = character;
-            }
+            if (string.IsNullOrEmpty(character)) character = Installation.Character;
+            if (!Characters.Contains(character)) throw Bad("unknown character " + character + "; use " + string.Join(", ", Characters));
+            request.Character = character;
 
             switch (argv[0])
             {
@@ -144,6 +144,10 @@ For run, the exit status is the command's own.
                     request.Reason = request.Reason ?? "Run the billing tests against the sandbox";
                     if (positionals.Count == 0) positionals.AddRange(new[] { "OPENAI_API_KEY", "STRIPE_SECRET_KEY:test mode" });
                     break;
+                case "install":
+                    if (positionals.Count > 0 || dash >= 0) throw Bad("install takes no names");
+                    request.Mode = Mode.Install;
+                    return request;
                 default:
                     throw Bad("unknown command " + argv[0] + "\n\n" + Usage);
             }

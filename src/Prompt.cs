@@ -24,14 +24,17 @@ namespace Hush
 
         public event Action<List<KeyValuePair<string, string>>, bool> Provided;
         public Outcome Outcome { get; private set; }
-        public bool Remember { get { return note.Remember; } }
+        /// Set for the first run: installs with the chosen character and returns what to tell the person, with a title on the first line.
+        public Func<string, string> Install;
 
         readonly Request request;
         readonly Note note;
-        readonly Character character;
+        Character character;
         readonly Canvas stage = new Canvas(), rig = new Canvas(), paper = new Canvas();
         readonly Rectangle shadow = new Rectangle { Fill = Brushes.Black, Opacity = 0.32, RadiusX = 4, RadiusY = 4, Effect = new BlurEffect { Radius = 16 } };
         readonly Line rope = new Line { Stroke = new SolidColorBrush(Color.FromRgb(0xB8, 0x9B, 0x6E)), StrokeThickness = 6, StrokeDashArray = new DoubleCollection { 1.6, 0.25 } };
+        readonly Canvas bubble = new Canvas { Visibility = Visibility.Collapsed };
+        readonly TextBlock words = new TextBlock { FontFamily = Note.Hand, FontSize = 17, Foreground = new SolidColorBrush(Color.FromRgb(0x23, 0x26, 0x2D)), Margin = new Thickness(15, 6, 15, 8) };
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DispatcherTimer ticker = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(10) };
         IntPtr shade;
@@ -45,13 +48,13 @@ namespace Hush
             public void Snap() { Now = Target; Speed = 0; }
         }
         readonly Spring height = new Spring { Stiffness = 120, Damping = 17 }, swing = new Spring { Stiffness = 90, Damping = 7, Now = -7 },
-            dark = new Spring(), cover = new Spring { Stiffness = 320, Damping = 30 }, lookX = new Spring(), lookY = new Spring(),
+            dark = new Spring(), coverL = new Spring { Stiffness = 320, Damping = 30 }, coverR = new Spring { Stiffness = 320, Damping = 30 }, lookX = new Spring(), lookY = new Spring(),
             sad = new Spring(), wag = new Spring { Stiffness = 60, Damping = 7 }, bag = new Spring { Stiffness = 300, Damping = 14, Now = 1, Target = 1 },
             ropeEnd = new Spring { Stiffness = 90, Damping = 19 };
         readonly Spring[] springs;
 
-        bool moving, bagged, done;
-        double last, blinkAt = -1, hideUntil = -1, leftAt = -1;
+        bool moving, bagged, done, installed;
+        double last, blinkAt = -1, hideUntil = -9, leftAt = -1;
 
         public Prompt(Request request)
         {
@@ -64,38 +67,37 @@ namespace Hush
             ResizeMode = ResizeMode.CanMinimize;
             Topmost = true;
             UseLayoutRounding = true;
-            springs = new[] { height, swing, dark, cover, lookX, lookY, sad, wag, bag, ropeEnd };
+            springs = new[] { height, swing, dark, coverL, coverR, lookX, lookY, sad, wag, bag, ropeEnd };
 
             note = new Note(request) { Width = NoteWidth };
             // Enter in the first second was meant for whatever the person was typing before.
-            note.Submitted += () => { if (Now > 1) Leave(Outcome.Provided); };
+            note.Submitted += () => { if (Now > 1) Submit(); };
             note.Dismissed += () => Leave(Outcome.Canceled);
             note.Minimized += () => WindowState = WindowState.Minimized;
             note.Typed += () => { hideUntil = Now + 0.9; Wake(); };
             note.Looked += Wake;
             note.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
 
-            if (request.Character != "none") character = new Character(request.Character);
+            note.Swapped += Swap;
+            note.SizeChanged += (s, e) => shadow.Height = e.NewSize.Height;
             Content = stage;
             stage.Children.Add(rope);
             stage.Children.Add(rig);
-            if (character != null)
-            {
-                character.Back.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 7, Direction = 300, Opacity = 0.35 };
-                Canvas.SetLeft(character.Back, Wide / 2 - Character.Middle);
-                Canvas.SetLeft(character.Front, Wide / 2 - Character.Middle);
-                rig.Children.Add(character.Back);
-            }
-            rope.Visibility = character == null ? Visibility.Collapsed : Visibility.Visible;
             paper.Children.Add(shadow);
             paper.Children.Add(note);
             rig.Children.Add(paper);
-            if (character != null) rig.Children.Add(character.Front);
+            var balloon = new Border { Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xF6)), CornerRadius = new CornerRadius(14), Child = words };
+            Canvas.SetRight(balloon, 0);
+            bubble.Children.Add(balloon);
+            bubble.Children.Add(new Polygon { Points = new PointCollection { new Point(-26, 34), new Point(12, 58), new Point(-8, 22) }, Fill = balloon.Background });
+            if (request.Character == "none") rope.Visibility = Visibility.Collapsed;
+            else { rig.Children.Add(bubble); PutCharacter(); }
 
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Leave(Outcome.Canceled); } };
             StateChanged += (s, e) => { dark.Target = WindowState == WindowState.Minimized ? 0 : Darkness; Wake(); };
-            Activated += (s, e) => note.Listening = true;
-            Deactivated += (s, e) => note.Listening = false;
+            // The person may go and fetch a key: light the screen up again while they do.
+            Activated += (s, e) => { note.Listening = true; if (Outcome == Outcome.Waiting) dark.Target = Darkness; Wake(); };
+            Deactivated += (s, e) => { note.Listening = false; dark.Target = 0; Wake(); };
             Loaded += (s, e) =>
             {
                 // Without the keyboard, a key typed at the raccoon would land in the chat behind it.
@@ -104,6 +106,24 @@ namespace Hush
                 note.FocusFirst();
                 Wake();
             };
+        }
+
+        void PutCharacter()
+        {
+            character = new Character(request.Character);
+            character.Back.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 7, Direction = 300, Opacity = 0.35 };
+            rig.Children.Insert(0, character.Back);
+            rig.Children.Add(character.Front);
+            PlaceCharacter();
+        }
+
+        void PlaceCharacter()
+        {
+            foreach (var part in new[] { character.Back, character.Front })
+            {
+                Canvas.SetLeft(part, Wide / 2 - Character.Middle);
+                Canvas.SetTop(part, noteTop - Character.Edge);
+            }
         }
 
         double Now { get { return clock.Elapsed.TotalSeconds; } }
@@ -131,11 +151,9 @@ namespace Hush
             Canvas.SetLeft(note, left); Canvas.SetTop(note, noteTop);
             Canvas.SetLeft(shadow, left + 4); Canvas.SetTop(shadow, noteTop + 9);
             shadow.Width = NoteWidth; shadow.Height = noteHeight;
-            if (character != null)
-            {
-                Canvas.SetTop(character.Back, noteTop - Character.Edge);
-                Canvas.SetTop(character.Front, noteTop - Character.Edge);
-            }
+            // To the left of the head, above the bag.
+            Canvas.SetLeft(bubble, Wide / 2 - 92); Canvas.SetTop(bubble, noteTop - 176);
+            if (character != null) PlaceCharacter();
             rope.X1 = rope.X2 = Wide / 2;
 
             height.Now = -Height;
@@ -162,15 +180,41 @@ namespace Hush
         void Leave(Outcome outcome)
         {
             if (Outcome != Outcome.Waiting) return;
+            if (installed) outcome = Outcome.Provided;
             Outcome = outcome;
             leftAt = Now;
             dark.Target = 0;
             note.IsHitTestVisible = false;
             var values = outcome == Outcome.Provided ? note.Take() : null;
             if (outcome != Outcome.Provided) { note.Take(); sad.Target = 1; }
+            words.Text = outcome == Outcome.Provided ? "Thank you!" : outcome == Outcome.Canceled ? "No worries!" : "Time's up. Bye!";
             Wake();
             // Let one frame through first, so starting a slow command doesn't freeze the note.
             if (values != null) Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Provided(values, note.Remember)));
+        }
+
+        void Submit()
+        {
+            if (Install == null || !note.Remember || installed) { Leave(Outcome.Provided); return; }
+            installed = true;
+            hideUntil = -9;
+            bag.Speed = 6;
+            wag.Speed = 60;
+            var told = Install(request.Character).Split(new[] { '\n' }, 2);
+            note.Tell(told[0], told[1]);
+            Wake();
+        }
+
+        /// The other character drops in and takes over the note.
+        void Swap()
+        {
+            request.Character = request.Character == "dog" ? "raccoon" : "dog";
+            rig.Children.Remove(character.Back);
+            rig.Children.Remove(character.Front);
+            PutCharacter();
+            swing.Speed = 60;
+            height.Speed = 420;
+            Wake();
         }
 
         // Motion. The timer runs only while something moves, so a waiting note uses no processor time.
@@ -188,8 +232,11 @@ namespace Hush
         {
             double now = Now, passed = Math.Min(0.05, now - last);
             last = now;
-            bool hiding = Outcome == Outcome.Waiting && (note.AnyRevealed || now < hideUntil);
-            cover.Target = hiding ? 1 : 0;
+            bool waiting = Outcome == Outcome.Waiting, hiding = waiting && (note.AnyRevealed || now < hideUntil);
+            // Once the typing stops, one eye checks whether it is over.
+            bool peeking = waiting && !hiding && now < hideUntil + 0.9;
+            coverL.Target = hiding || peeking ? 1 : 0;
+            coverR.Target = hiding ? 1 : peeking ? 0.45 : 0;
             lookY.Target = Outcome == Outcome.Waiting ? 1 : 0;
             lookX.Target = Outcome == Outcome.Waiting ? note.LookX : 0;
             double gone = leftAt < 0 ? 0 : now - leftAt;
@@ -210,17 +257,17 @@ namespace Hush
                 // The command may still be starting: finish after it, not before.
                 Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Application.Current.Shutdown()));
             }
-            else if (leftAt < 0 && !hiding && now > blinkAt + 0.3 && springs.All(s => s.Still)) Stop();
+            else if (leftAt < 0 && !hiding && !peeking && now > blinkAt + 0.3 && springs.All(s => s.Still)) Stop();
         }
 
         void Stop() { moving = false; ticker.Stop(); }
 
-        double ExitSeconds { get { return character == null ? 0.3 : Outcome == Outcome.Provided ? 1.25 : 0.95; } }
+        double ExitSeconds { get { return character == null ? 0.3 : Outcome == Outcome.Provided ? 1.75 : 1.45; } }
 
         void ScheduleExit(double gone)
         {
             if (Outcome == Outcome.Provided && gone > 0.3 && !bagged) { bagged = true; bag.Speed = 6; }
-            if (gone < (character == null ? 0 : Outcome == Outcome.Provided ? 0.65 : 0.35)) return;
+            if (gone < (character == null ? 0 : Outcome == Outcome.Provided ? 1.15 : 0.85)) return;
             height.Target = -Height - 60;
             height.Stiffness = 150;
             height.Damping = 20;
@@ -238,7 +285,10 @@ namespace Hush
             Native.Shade(shade, dark.Now);
             if (character == null) return;
             double blink = blinkAt < 0 ? 0 : Math.Max(0, 1 - Math.Abs(last - blinkAt - 0.09) / 0.09);
-            character.Pose(Math.Max(0, cover.Now), blink, lookX.Now, lookY.Now, sad.Now, wag.Now, bag.Now);
+            character.Pose(Math.Max(0, coverL.Now), Math.Max(0, coverR.Now), blink, lookX.Now, lookY.Now, sad.Now, wag.Now, bag.Now, installed || Outcome == Outcome.Provided);
+            bubble.Visibility = gone > 0.2 ? Visibility.Visible : Visibility.Collapsed;
+            double pop = Math.Min(1, (gone - 0.2) / 0.12);
+            if (gone > 0.2) bubble.RenderTransform = new ScaleTransform(pop, pop, 0, 60);
         }
 
         /// Given: the note folds away into the bag. Refused: it drops.

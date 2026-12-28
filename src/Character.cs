@@ -18,7 +18,7 @@ namespace Hush
 
         public readonly Canvas Back, Front;
         readonly Dictionary<string, Canvas> groups = new Dictionary<string, Canvas>();
-        readonly Line armL, armR;
+        readonly Path armL, armR;
         readonly double cover;
 
         public Character(string name)
@@ -34,9 +34,9 @@ namespace Hush
             armR = Arm(sleeve);
         }
 
-        Line Arm(Brush sleeve)
+        Path Arm(Brush sleeve)
         {
-            var arm = new Line { Stroke = sleeve, StrokeThickness = 24, StrokeEndLineCap = PenLineCap.Round };
+            var arm = new Path { Stroke = sleeve, StrokeThickness = 26, StrokeEndLineCap = PenLineCap.Round, Clip = new RectangleGeometry(new Rect(-100, -100, 500, 100 + Edge)) };
             Front.Children.Insert(0, arm);
             return arm;
         }
@@ -65,28 +65,31 @@ namespace Hush
             parent.Children.Add(path);
         }
 
-        /// covered: paws over the eyes, 0 to 1. shut: eyelids, 0 to 1. lookX and lookY: -1 to 1. sad: ears down, 0 to 1.
-        public void Pose(double covered, double shut, double lookX, double lookY, double sad, double wag, double bagSize)
+        /// coveredL and coveredR: a paw over that eye, 0 to 1. shut: eyelids, 0 to 1. lookX and lookY: -1 to 1. sad: ears down, 0 to 1.
+        public void Pose(double coveredL, double coveredR, double shut, double lookX, double lookY, double sad, double wag, double bagSize, bool happy)
         {
-            double lift = cover * covered;
-            groups["pawL"].RenderTransform = new TranslateTransform(18 * covered, lift);
-            groups["pawR"].RenderTransform = new TranslateTransform(-18 * covered, lift);
-            Reach(armL, 94, 85 + 18 * covered, lift);
-            Reach(armR, 186, 195 - 18 * covered, lift);
+            Raise(armL, groups["pawL"], coveredL, -1);
+            Raise(armR, groups["pawR"], coveredR, 1);
             groups["pupils"].RenderTransform = new TranslateTransform(lookX * 4, lookY * 4);
             groups["eyes"].RenderTransform = new ScaleTransform(1, 1 - 0.92 * shut, Middle, Edge - 2 + cover);
-            groups["head"].RenderTransform = new RotateTransform(lookX * 2.5, Middle, 170);
-            groups["earL"].RenderTransform = new RotateTransform(-22 * sad, 98, 60);
-            groups["earR"].RenderTransform = new RotateTransform(22 * sad, 182, 60);
+            groups["eyes"].Visibility = happy ? Visibility.Hidden : Visibility.Visible;
+            groups["happy"].Visibility = happy ? Visibility.Visible : Visibility.Hidden;
+            groups["head"].RenderTransform = new RotateTransform(lookX * 2.5 + (coveredL - coveredR) * 7, Middle, 170);
+            groups["earL"].RenderTransform = new RotateTransform(-22 * sad - wag * 0.5, 98, 60);
+            groups["earR"].RenderTransform = new RotateTransform(22 * sad + wag * 0.5, 182, 60);
             groups["tail"].RenderTransform = new RotateTransform(wag, 190, 310);
             groups["bag"].RenderTransform = new ScaleTransform(bagSize, bagSize, 48, 210);
         }
 
-        static void Reach(Line arm, double shoulder, double paw, double lift)
+        /// One paw from the card's edge to its eye. It grows and turns fingers up on the way, and the elbow swings out.
+        void Raise(Path arm, Canvas paw, double raised, int side)
         {
-            arm.Visibility = lift < -4 ? Visibility.Visible : Visibility.Hidden;
-            arm.X1 = shoulder; arm.Y1 = Edge;
-            arm.X2 = paw; arm.Y2 = Edge + lift;
+            double middle = Middle + side * 55, across = -side * 17 * raised, up = (cover + 2) * raised;
+            double turn = 1 - 2 * Math.Min(1, raised / 0.4), size = 1 + 0.35 * raised;
+            paw.RenderTransform = new TransformGroup { Children = { new ScaleTransform(size, turn * size, middle, Edge - 4), new TranslateTransform(across, up) } };
+            arm.Visibility = raised > 0.04 ? Visibility.Visible : Visibility.Hidden;
+            var elbow = new Point(middle + side * 34 * raised, Edge + up * 0.35);
+            arm.Data = new PathGeometry(new[] { new PathFigure(new Point(middle + side * 4, Edge + 8), new[] { new QuadraticBezierSegment(elbow, new Point(middle + across, Edge + up + 12), true) }, false) });
         }
     }
 }

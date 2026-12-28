@@ -27,26 +27,15 @@ namespace Hush
                     Native.FreeConsole();
                     return Ask(Request.Welcome());
                 }
-                if (args[0] == "install") { Say("added to Claude Code: " + Install()); return 0; }
                 if (args[0] == "-h" || args[0] == "--help" || args[0] == "help") { Output.Print(Request.Usage); return 0; }
-                return Ask(Request.Parse(args));
+                var request = Request.Parse(args);
+                if (request.Mode != Mode.Install) return Ask(request);
+                Installation.Install(request.Character);
+                Say("added to Claude Code: " + Installation.Folder);
+                return 0;
             }
             catch (ExitException e) { Say(e.Message); return e.Status; }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say(e.Message); return 1; }
-        }
-
-        /// Puts this program and its instructions for agents in Claude Code's folder of personal skills.
-        static string Install()
-        {
-            string home = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
-            if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
-            string folder = Path.Combine(home, "skills", "hush"), here = Assembly.GetExecutingAssembly().Location, there = Path.Combine(folder, "hush.exe");
-            Directory.CreateDirectory(folder);
-            if (!string.Equals(here, Path.GetFullPath(there), StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(there, File.ReadAllBytes(here));
-            foreach (var name in new[] { "SKILL.md", "LICENSE.query" })
-                using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
-                using (var to = File.Create(Path.Combine(folder, name))) from.CopyTo(to);
-            return folder;
         }
 
         static void Remember(List<KeyValuePair<string, string>> values)
@@ -66,13 +55,21 @@ namespace Hush
             int status = 0;
             string names = string.Join(", ", request.Keys.Select(k => k.Name));
             var prompt = new Prompt(request);
+            if (request.Mode == Mode.Welcome) prompt.Install = character =>
+            {
+                try { Installation.Install(character); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    return "Almost!\nI could not copy myself into Claude Code's folder. Close any other hush note and open this file again.\n\n" + e.Message;
+                }
+                return "I'm in!\nNext time Claude Code needs a key, I'll climb down and ask you here, so it stays out of the chat.\n\nTo see it, tell Claude Code: \u201CUse hush to ask me for TEST_KEY.\u201D\n\nYou can delete the file you downloaded.";
+            };
             // Runs the moment the person presses Enter, while the character is still leaving.
             prompt.Provided += (values, remember) =>
             {
                 try
                 {
-                    if (request.Mode == Mode.Welcome) { if (remember) Install(); }
-                    else if (remember) Remember(values);
+                    if (remember && request.Mode < Mode.Demo) Remember(values);
                     if (request.Mode == Mode.Run)
                     {
                         Say("got " + names);
@@ -97,10 +94,6 @@ namespace Hush
 
             if (prompt.Outcome == Outcome.Canceled) throw new ExitException(1, "canceled");
             if (prompt.Outcome == Outcome.TimedOut) throw new ExitException(124, "timed out after " + request.Timeout + "s");
-            if (request.Mode == Mode.Welcome && prompt.Remember)
-                MessageBox.Show(status == 0
-                    ? "Hush is now part of Claude Code on this PC.\n\nNext time it needs a key, it will ask you this way. You can delete the file you downloaded."
-                    : "Hush could not copy itself into Claude Code's folder. Close any other hush note and try again.", "Hush");
             if (child == null) return status;
             child.WaitForExit();
             Native.Untie();

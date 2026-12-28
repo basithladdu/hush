@@ -188,13 +188,27 @@ $p = Start-Hush 'install'; End $p
 Check 'installing again is fine' ($p.ExitCode -eq 0) $p.Err.Result
 $env:CLAUDE_CONFIG_DIR = "$work\config two"
 $p = Start-Process $Exe -PassThru; $null = $p.Handle
-Open $p 'ANY_KEY'; Shot 'welcome'; Press 'pretend{ENTER}'
-$ok = Wait-Find $p 'OK' 'Button'; Shot 'installed'; $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); End $p
+Open $p 'ANY_KEY'; Shot 'welcome'; Click $p 'Send the dog'; Start-Sleep 1; Shot 'welcome-dog'; Open $p 'ANY_KEY'; Press 'pretend{ENTER}'
+[void](Wait-Find $p 'Got it' 'Button'); Start-Sleep -Milliseconds 800; Shot 'installed'; Press '{ENTER}'; End $p
 Check 'a double-click offers the same install' ($p.ExitCode -eq 0 -and (Test-Path "$env:CLAUDE_CONFIG_DIR\skills\hush\hush.exe"))
+Check 'it keeps the chosen character' ((Get-Content "$env:CLAUDE_CONFIG_DIR\skills\hush\character.txt") -eq 'dog')
+$p = Start-Hush 'demo'; Open $p 'OPENAI_API_KEY'; Shot 'chosen'; Press '{ESC}'; End $p
 $p = Start-Process $Exe -PassThru; $null = $p.Handle
 Open $p 'ANY_KEY'; Press '{ESC}'; End $p
 Check 'a double-click can be canceled' ($p.ExitCode -eq 1) $p.ExitCode
 Remove-Item Env:CLAUDE_CONFIG_DIR
+
+# a wrong key gets a word of doubt, and still goes through; a link leads to the right page
+$p = Start-Hush 'get ANTHROPIC_API_KEY'
+Open $p 'ANTHROPIC_API_KEY'; Press 'sk-a'
+Check 'a key that may still fit is left alone' ($null -eq (Find $p 'ANTHROPIC_API_KEY  usually starts with sk-ant-' 'Text'))
+Press 'bc'; Shot 'wrong-key'
+Check 'a wrong key gets a hint' ($null -ne (Find $p 'ANTHROPIC_API_KEY  usually starts with sk-ant-' 'Text'))
+Click $p 'Get a key for ANTHROPIC_API_KEY'; Start-Sleep 6; Shot 'fetching'
+Check 'a browser opens to get the key' (@(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue).Count -gt 0)
+Open $p 'ANTHROPIC_API_KEY'; Press '{ENTER}'; End $p
+Check 'and it is handed over anyway' ($p.ExitCode -eq 0 -and $p.Out.Result -match 'sk-abc') $p.Out.Result
+Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # waiting is quiet
 $p = Start-Hush 'get HUSH_A'
@@ -218,10 +232,10 @@ foreach ($who in 'raccoon', 'dog') {
     $p = Start-Hush "$long $who"; Film "$who-1in" 2.6
     Open $p 'OPENAI_API_KEY'; Shot "$who-light"
     foreach ($c in 's', 'k', '-', 'a', 'b', 'c', '1', '2') { [Windows.Forms.SendKeys]::SendWait($c); Film "$who-2type$c" 0.1 }
-    Shot "$who-covers"; Film "$who-3wait" 1.6
-    Press '{ENTER}'; Press 'sk_test_9'; Film "$who-4second" 0.4; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Film "$who-5out" 1.7; End $p
+    Shot "$who-covers"; Film "$who-3wait" 2.6
+    Press '{ENTER}'; Press 'sk_test_9'; Film "$who-4second" 0.4; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Film "$who-5out" 2.2; End $p
     Theme 0
-    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Film "$who-no" 1.2; End $p
+    $p = Start-Hush "$long $who"; Open $p 'OPENAI_API_KEY'; Start-Sleep 1; Shot "$who-dark"; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Film "$who-no" 1.8; End $p
     Theme 1
 }
 $p = Start-Hush "$long none"; Open $p 'OPENAI_API_KEY'; Shot 'none'; Press '{ESC}'; End $p

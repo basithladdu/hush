@@ -36,8 +36,15 @@
           <path d="M 105 96 A 3 3 0 1 1 111 96 A 3 3 0 1 1 105 96 Z M 175 96 A 3 3 0 1 1 181 96 A 3 3 0 1 1 175 96 Z" fill="#FFFFFF"/>
         </g>
       </g>
+      <g id="happy">
+        <path d="M 92 105 C 97 89 113 89 118 105 M 162 105 C 167 89 183 89 188 105" stroke="#2A1B10" stroke-width="5.500" stroke-linecap="round"/>
+        <path d="M 84 128 A 9 6 0 1 1 102 128 A 9 6 0 1 1 84 128 Z M 178 128 A 9 6 0 1 1 196 128 A 9 6 0 1 1 178 128 Z" fill="#EF9F86"/>
+      </g>
       <path d="M 128 144 L 152 144 L 152 158 C 152 174 128 174 128 158 Z" fill="#E8788A"/>
+      <path d="M 140 148 L 140 158" stroke="#C95B70" stroke-width="2.500" stroke-linecap="round"/>
       <path d="M 122 116 C 122 106 158 106 158 116 C 158 127 146 133 140 133 C 134 133 122 127 122 116 Z" fill="#2A1B10"/>
+      <path d="M 130 113 C 133 110.500 141 110 145 111.500" stroke="#7A5A44" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 114 130 L 114.100 130 M 106 134 L 106.100 134 M 166 130 L 166.100 130 M 174 134 L 174.100 134" stroke="#B0702A" stroke-width="3.500" stroke-linecap="round"/>
       <path d="M 140 133 L 140 142 M 116 140 C 122 150 136 150 140 142 C 144 150 158 150 164 140" stroke="#2A1B10" stroke-width="4" stroke-linecap="round"/>
     </g>
   </g>
