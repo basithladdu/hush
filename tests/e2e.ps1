@@ -224,7 +224,7 @@ Check 'a question for a key is turned back' ((Hook @{ hook_event_name = 'PreTool
 Check 'asking in the chat is turned back' ((Hook @{ hook_event_name = 'Stop'; stop_hook_active = $false; last_assistant_message = 'Please paste your Resend API key here.' }).decision -eq 'block')
 Check 'but only once' ($null -eq (Hook @{ hook_event_name = 'Stop'; stop_hook_active = $true; last_assistant_message = 'Please paste your Resend API key here.' }))
 Check 'other messages pass' ($null -eq (Hook @{ hook_event_name = 'Stop'; stop_hook_active = $false; last_assistant_message = 'Done. The tests pass and the API key is read from the environment.' }))
-Check 'nonsense does no harm' ($null -eq ('nonsense' | & $Exe hook 2>$null) -and $LASTEXITCODE -eq 0)
+Check 'nonsense does no harm' ($null -eq (cmd /c "echo nonsense| `"$Exe`" hook 2>nul") -and $LASTEXITCODE -eq 0)
 $settings = (& $Exe hooks) -join "`n" | ConvertFrom-Json
 Check 'the settings point at this program' ($settings.hooks.PreToolUse[0].hooks[0].command -eq $Exe.Replace('\', '/') -and $settings.hooks.PreToolUse[0].hooks[0].args[0] -eq 'hook') $settings
 

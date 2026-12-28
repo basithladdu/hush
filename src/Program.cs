@@ -40,7 +40,7 @@ namespace Hush
                     case "hook":
                         // Whatever goes wrong here must not get in the way of the agent's own work.
                         try { using (var input = new StreamReader(Console.OpenStandardInput())) Hook.Answer(input.ReadToEnd()); }
-                        catch (Exception e) { Say(e.Message); }
+                        catch (Exception e) { Say("hook: " + e.GetType().Name); }
                         return 0;
                 }
                 if (args[0] == "-h" || args[0] == "--help" || args[0] == "help") { Output.Print(Request.Usage); return 0; }
