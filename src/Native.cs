@@ -15,6 +15,7 @@ namespace Hush
 
         [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT point, int flags);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
         [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
         [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte alpha, int flags);
@@ -59,10 +60,21 @@ namespace Hush
         {
             POINT mouse;
             GetCursorPos(out mouse);
-            var info = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
-            GetMonitorInfo(MonitorFromPoint(mouse, 2), ref info);
-            return info.Monitor;
+            return About(MonitorFromPoint(mouse, 2)).Monitor;
         }
+
+        /// The screen most of a window is on, and the same without the taskbar.
+        public static RECT ScreenOf(IntPtr window) { return About(MonitorFromWindow(window, 2)).Monitor; }
+        public static RECT WorkAreaOf(IntPtr window) { return About(MonitorFromWindow(window, 2)).Work; }
+
+        static MONITORINFO About(IntPtr monitor)
+        {
+            var info = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            GetMonitorInfo(monitor, ref info);
+            return info;
+        }
+
+        public static void Cover(IntPtr shade, RECT screen) { SetWindowPos(shade, IntPtr.Zero, screen.Left, screen.Top, screen.Right - screen.Left, screen.Bottom - screen.Top, 4 | 16); }
 
         // Files
 

@@ -27,7 +27,14 @@ namespace Hush
         readonly string project;
         string who;
 
-        public double FieldsHeight { set { scroller.MaxHeight = value; } }
+        /// Leaves the fields what is left of this height, but never less than two of them; the rest scrolls.
+        public void Fit(double width, double tall)
+        {
+            var any = new Size(width, double.PositiveInfinity);
+            Measure(any);
+            scroller.MaxHeight = Math.Max(124, tall - (DesiredSize.Height - scroller.DesiredSize.Height));
+            Measure(any);
+        }
         public bool Remember { get { return remember.IsChecked == true; } }
         public bool AnyRevealed { get { return fields.Any(f => f.Revealed); } }
         /// Where the typing is, from -1 at the left edge to 1 at the right.

@@ -9,10 +9,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [checks, pictures]
+        part: [checks, pictures, scaled]
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build hush.csproj -c Release -o out
+      - run: ./tests/screen.ps1
+        if: matrix.part == 'scaled'
+        shell: powershell
       - run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/e2e.ps1 -Part ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()

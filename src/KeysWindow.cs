@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace Hush
@@ -29,6 +30,16 @@ namespace Hush
             Background = Look.Paper;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             UseLayoutRounding = true;
+
+            SourceInitialized += (s, e) =>
+            {
+                IntPtr window = new WindowInteropHelper(this).Handle;
+                var work = Native.WorkAreaOf(window);
+                double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, tall = (work.Bottom - work.Top) / scale;
+                if (Height <= tall) return;
+                Height = tall;
+                Native.MoveTo(window, work.Left + (int)((work.Right - work.Left - Width * scale) / 2), work.Top);
+            };
 
             var all = new DockPanel { Margin = new Thickness(28, 0, 28, 24) };
             Content = all;

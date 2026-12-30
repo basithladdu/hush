@@ -2,8 +2,8 @@
 param([string]$Part = 'all', [string]$Exe = "$PSScriptRoot\..\out\hush.exe", [string]$Shots = "$PSScriptRoot\..\shots")
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("advapi32.dll",EntryPoint="CredDeleteW",CharSet=CharSet.Unicode)]public static extern bool CredDelete(string t,int k,int f);[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
-[void][U]::SetProcessDPIAware()
+Add-Type 'using System;using System.Runtime.InteropServices;public static class U{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr w);[DllImport("user32.dll")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);[DllImport("user32.dll")]public static extern uint GetDpiForWindow(IntPtr w);[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);[DllImport("user32.dll")]public static extern int GetSystemMetrics(int i);[DllImport("advapi32.dll",EntryPoint="CredDeleteW",CharSet=CharSet.Unicode)]public static extern bool CredDelete(string t,int k,int f);[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindow(string c,string t);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr w,uint m,IntPtr a,IntPtr b);[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);}'
+[void][U]::SetThreadDpiAwarenessContext([IntPtr]-4)
 $Exe = (Resolve-Path $Exe).Path
 New-Item -ItemType Directory -Force $Shots | Out-Null
 $Shots = (Resolve-Path $Shots).Path
@@ -57,7 +57,7 @@ function Press($keys) { [Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -
 function Click($p, $name) { (Wait-Find $p $name 'Button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 150 }
 function End($p, $seconds = 15) { if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw 'hush did not end' }; $p.WaitForExit() }
 function Shot($name) {
-    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = New-Object Drawing.Rectangle 0, 0, ([U]::GetSystemMetrics(0)), ([U]::GetSystemMetrics(1))
     $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $g.Dispose()
     $bmp.Save("$Shots\$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $bmp.Dispose()
@@ -72,7 +72,7 @@ function Theme($light) {
     Set-ItemProperty $k AppsUseLightTheme $light -Type DWord
 }
 
-if ($Part -ne 'pictures') {
+if ($Part -in 'checks', 'all') {
 Set-Content "$work\show.ps1" '[Console]::Out.Write("len=" + $env:HUSH_A.Length + " b=" + $env:HUSH_B); exit 7'
 Set-Content "$work\echo.cmd" "@echo off`r`n:next`r`nif `"%~1`"==`"`" exit /b 3`r`necho [%1]`r`nshift`r`ngoto next"
 
@@ -326,7 +326,7 @@ Check 'waiting uses little processor time' ($used -lt 25) $used
 Press '{ESC}'; End $p
 
 }
-if ($Part -ne 'checks') {
+if ($Part -in 'pictures', 'all') {
 # The test machine has animations switched off, which hush respects: see that first, then switch them on.
 $long = 'demo --reason "Run the billing tests against the sandbox" --character'
 (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -347,6 +347,46 @@ foreach ($who in 'raccoon', 'dog') {
 }
 $p = Start-Hush "$long none"; Open $p 'OPENAI_API_KEY'; Shot 'none'; Press '{ESC}'; End $p
 $p = Start-Hush 'demo A B C D E F G H I J --character dog'; Open $p 'A'; Start-Sleep 1; Shot 'ten-keys'; Press '{ESC}'; End $p
+}
+
+# A low screen with large scaling, after tests/screen.ps1: everything stays on it and the mouse hits what it points at.
+if ($Part -eq 'scaled') {
+$wide = [U]::GetSystemMetrics(0); $tall = [U]::GetSystemMetrics(1)
+function Inside($e) { $r = $e.Current.BoundingRectangle; $r.Left -ge 0 -and $r.Top -ge 0 -and $r.Right -le $wide -and $r.Bottom -le $tall }
+function Point-Click($e) {
+    $r = $e.Current.BoundingRectangle
+    [void][U]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)); Start-Sleep -Milliseconds 100
+    [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
+}
+(New-Object -ComObject Shell.Application).MinimizeAll()
+[void][U]::PostMessage([U]::FindWindow([NullString]::Value, 'System Properties'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+$reason = 'Run the billing tests against the sandbox, send one real email through the mail service, then put the new version of the site online and check that every page still loads for people who are signed in'
+$p = Start-Hush 'get HUSH_A HUSH_B'; Open $p 'HUSH_A'; $p.Refresh()
+$scale = [U]::GetDpiForWindow($p.MainWindowHandle) / 96
+Write-Host "the note is drawn at $($scale * 100)%"
+Check 'the note is drawn at the scale of the screen' ($scale -gt 1) $scale
+$give = Wait-Find $p 'Hand it over' 'Button'; Shot 'scaled'
+Check 'the whole note is on the screen' ((Inside $give) -and (Inside (Wait-Find $p 'Cancel' 'Button'))) $give.Current.BoundingRectangle
+Press '1'; Point-Click (Wait-Find $p 'HUSH_B' 'Edit'); Press '2'; Point-Click $give; End $p
+Check 'the mouse hits the fields and the button' ($p.ExitCode -eq 0 -and $p.Out.Result -eq "HUSH_A=`"1`"`nHUSH_B=`"2`"`n") $p.Out.Result
+$p = Start-Hush "demo A B C D E F G H --reason `"$reason`""; Open $p 'A'; Shot 'scaled-full'
+$give = Wait-Find $p 'Hand it over' 'Button'
+Check 'eight keys and a long reason still leave the button on the screen' (Inside $give) $give.Current.BoundingRectangle
+Press '{ESC}'; End $p
+$p = Start-Hush 'demo ANTHROPIC_API_KEY'; Open $p 'ANTHROPIC_API_KEY'; Click $p 'Get a key for ANTHROPIC_API_KEY'; Start-Sleep 4; Shot 'scaled-fetching'
+Check 'the note moves aside and stays on the screen' ((Inside (Wait-Find $p 'Hand it over' 'Button')) -and (Inside (Wait-Find $p 'Cancel' 'Button')) -and (Wait-Find $p 'ANTHROPIC_API_KEY' 'Edit').Current.BoundingRectangle.Left -gt $wide / 2)
+Open $p 'ANTHROPIC_API_KEY'; Press '{ESC}'; End $p
+Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+$env:CLAUDE_CONFIG_DIR = "$work\config"
+$p = Start-Process $Exe -PassThru; $null = $p.Handle; Open $p 'ANY_KEY'; Press 'pretend{ENTER}'
+$ok = Wait-Find $p 'Got it' 'Button'; Start-Sleep 1; Shot 'scaled-installed'
+Check 'the end of the setup is on the screen' (Inside $ok) $ok.Current.BoundingRectangle
+Point-Click $ok; End $p
+Remove-Item Env:CLAUDE_CONFIG_DIR
+$p = Start-Process $Exe 'keys' -PassThru; $null = $p.Handle; [void](Wait-Find $p 'Project' 'Edit'); Start-Sleep 1; $p.Refresh(); Shot 'scaled-keys'
+$window = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+Check 'the window of kept keys fits the screen' ((Inside $window) -and (Inside (Wait-Find $p 'Add a copied .env' 'Button')) -and (Inside (Wait-Find $p 'Value' 'Edit'))) $window.Current.BoundingRectangle
+[void]$p.CloseMainWindow(); End $p
 }
 
 Remove-Item $work -Recurse -Force

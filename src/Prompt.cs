@@ -40,6 +40,8 @@ namespace Hush
         IntPtr shade;
         Native.RECT screen;
         double noteTop, noteHeight;
+        /// Below 1 only on a screen too low for the whole note, such as a laptop set to 200%.
+        double zoom = 1;
 
         sealed class Spring
         {
@@ -78,12 +80,12 @@ namespace Hush
             note.Minimized += () => WindowState = WindowState.Minimized;
             note.Typed += () => { hideUntil = Now + 0.9; Wake(); };
             note.Looked += Wake;
-            note.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
+            note.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) { DragMove(); FollowScreen(); } };
 
             note.Swapped += Swap;
             // Off to the right, so the page where the key is made can be read.
-            note.Fetching += () => Native.MoveTo(new WindowInteropHelper(this).Handle, screen.Right - (int)((Wide - (Wide - NoteWidth) / 2 + 24) * VisualTreeHelper.GetDpi(this).DpiScaleX), screen.Top);
-            note.SizeChanged += (s, e) => { shadow.Height = e.NewSize.Height; if (IsLoaded) Height = Math.Max(Height, noteTop + e.NewSize.Height + 60); };
+            note.Fetching += () => Native.MoveTo(new WindowInteropHelper(this).Handle, screen.Right - (int)((Wide - (Wide - NoteWidth) / 2 + 24) * zoom * VisualTreeHelper.GetDpi(this).DpiScaleX), screen.Top);
+            note.SizeChanged += (s, e) => { shadow.Height = e.NewSize.Height; if (IsLoaded) Height = Math.Max(Height, (noteTop + e.NewSize.Height + 60) * zoom); };
             Content = stage;
             stage.Children.Add(rope);
             stage.Children.Add(rig);
@@ -153,12 +155,13 @@ namespace Hush
             double tall = (screen.Bottom - screen.Top) / scale;
 
             noteTop = Math.Max(Character.Edge + 30, tall * 0.27);
-            note.FieldsHeight = Math.Max(120, tall - noteTop - 240);
-            note.Measure(new Size(NoteWidth, double.PositiveInfinity));
+            note.Fit(NoteWidth, tall - noteTop - 24);
             noteHeight = note.DesiredSize.Height;
-            Width = Wide;
-            Height = noteTop + Math.Max(noteHeight, 180) + 60;
-            Native.MoveTo(window, screen.Left + (int)((screen.Right - screen.Left - Wide * scale) / 2), screen.Top);
+            zoom = Math.Min(1, tall / (noteTop + noteHeight + 24));
+            stage.LayoutTransform = new ScaleTransform(zoom, zoom);
+            Width = Wide * zoom;
+            Height = (noteTop + Math.Max(noteHeight, 180) + 60) * zoom;
+            Native.MoveTo(window, screen.Left + (int)((screen.Right - screen.Left - Width * scale) / 2), screen.Top);
 
             double left = (Wide - NoteWidth) / 2;
             Canvas.SetLeft(note, left); Canvas.SetTop(note, noteTop);
@@ -169,7 +172,7 @@ namespace Hush
             if (character != null) PlaceCharacter();
             rope.X1 = rope.X2 = Wide / 2;
 
-            height.Now = -Height;
+            height.Now = -Height / zoom;
             ropeEnd.Now = 0;
             dark.Target = Darkness;
             Draw();
@@ -183,6 +186,13 @@ namespace Hush
                 limit.Tick += (s, a) => { limit.Stop(); Leave(Outcome.TimedOut); };
                 limit.Start();
             }
+        }
+
+        /// Dragged to another screen: that one goes dark instead.
+        void FollowScreen()
+        {
+            screen = Native.ScreenOf(new WindowInteropHelper(this).Handle);
+            Native.Cover(shade, screen);
         }
 
         protected override void OnClosing(CancelEventArgs e)
@@ -281,7 +291,7 @@ namespace Hush
         {
             if (Outcome == Outcome.Provided && gone > 0.3 && !bagged) { bagged = true; bag.Speed = 6; }
             if (gone < (character == null ? 0 : Outcome == Outcome.Provided ? 1.15 : 0.85)) return;
-            height.Target = -Height - 60;
+            height.Target = -Height / zoom - 60;
             height.Stiffness = 150;
             height.Damping = 20;
         }
