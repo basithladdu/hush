@@ -155,6 +155,8 @@ namespace Hush
             double tall = (screen.Bottom - screen.Top) / scale;
 
             noteTop = Math.Max(Character.Edge + 30, tall * 0.27);
+            // The contents join the window only when it shows. Measured without its scaling, the bottom would be cut off.
+            VisualTreeHelper.SetRootDpi(stage, VisualTreeHelper.GetDpi(this));
             note.Fit(NoteWidth, tall - noteTop - 24);
             noteHeight = note.DesiredSize.Height;
             zoom = Math.Min(1, tall / (noteTop + noteHeight + 24));

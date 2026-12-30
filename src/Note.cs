@@ -33,6 +33,9 @@ namespace Hush
             var any = new Size(width, double.PositiveInfinity);
             Measure(any);
             scroller.MaxHeight = Math.Max(124, tall - (DesiredSize.Height - scroller.DesiredSize.Height));
+            // A new limit on the inside does not reach the outside by itself before the note is on screen.
+            InvalidateMeasure();
+            Child.InvalidateMeasure();
             Measure(any);
         }
         public bool Remember { get { return remember.IsChecked == true; } }
