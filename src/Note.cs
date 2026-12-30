@@ -56,6 +56,9 @@ namespace Hush
 
         public Note(Request request)
         {
+            // Rounding every part to whole pixels adds up at 175%, and the last row gets cut off. Sharp lines come from snapping instead.
+            UseLayoutRounding = false;
+            SnapsToDevicePixels = true;
             Background = paper;
             CornerRadius = new CornerRadius(4);
             Padding = new Thickness(24, 16, 24, 18);
