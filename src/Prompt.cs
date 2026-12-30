@@ -86,7 +86,6 @@ namespace Hush
             // Off to the right, so the page where the key is made can be read.
             note.Fetching += () => Native.MoveTo(new WindowInteropHelper(this).Handle, screen.Right - (int)((Wide - (Wide - NoteWidth) / 2 + 24) * zoom * VisualTreeHelper.GetDpi(this).DpiScaleX), screen.Top);
             note.SizeChanged += (s, e) => { shadow.Height = e.NewSize.Height; if (IsLoaded) Height = Math.Max(Height, (noteTop + e.NewSize.Height + 60) * zoom); };
-            Content = stage;
             stage.Children.Add(rope);
             stage.Children.Add(rig);
             paper.Children.Add(shadow);
@@ -155,8 +154,9 @@ namespace Hush
             double tall = (screen.Bottom - screen.Top) / scale;
 
             noteTop = Math.Max(Character.Edge + 30, tall * 0.27);
-            // The contents join the window only when it shows. Measured without its scaling, the bottom would be cut off.
+            // The contents join only now: measured before the move, at another scaling, the bottom would be cut off.
             VisualTreeHelper.SetRootDpi(stage, VisualTreeHelper.GetDpi(this));
+            Content = stage;
             note.Fit(NoteWidth, tall - noteTop - 24);
             noteHeight = note.DesiredSize.Height;
             zoom = Math.Min(1, tall / (noteTop + noteHeight + 24));
